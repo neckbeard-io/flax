@@ -2122,8 +2122,26 @@ class FlaxAudioHandler extends BaseAudioHandler {
     await _player.seek(position);
   }
 
+  /// A track chosen from the queue the media session publishes.
+  ///
+  /// A car on Bluetooth can resume by choosing the current track from its Now
+  /// Playing list rather than pressing play. That always started the track
+  /// over, so the current track resumes where it is instead, as a resumption
+  /// item does in [playFromMediaId].
   @override
-  Future<void> skipToQueueItem(int index) async => _player.playTrackAt(index);
+  Future<void> skipToQueueItem(int index) async {
+    await _waitForPlayerRestore();
+    final state = _container.read(playerProvider);
+    if (index == state.queueIndex && state.currentSong != null) {
+      PlaybackTrace.record(
+        'queue item ${index + 1} chosen: already current, resuming',
+      );
+      await play();
+      return;
+    }
+    PlaybackTrace.record('queue item ${index + 1} chosen: playing it');
+    await _player.playTrackAt(index);
+  }
 
   @override
   Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {

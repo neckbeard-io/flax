@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.support.v4.media.MediaBrowserCompat
+import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.util.Log
@@ -241,7 +242,30 @@ class FlaxServiceListenerWrapper(
         delegate.onSkipToNext()
     }
 
+    override fun onSkipToPrevious() {
+        PlaybackTrace.record(context, "media session previous")
+        delegate.onSkipToPrevious()
+    }
+
+    // A car on Bluetooth choosing a row of its Now Playing list. The id is the
+    // queue position, counted from 0.
+    override fun onSkipToQueueItem(id: Long) {
+        PlaybackTrace.record(context, "media session queue item ${id + 1}")
+        delegate.onSkipToQueueItem(id)
+    }
+
+    override fun onSeekTo(pos: Long) {
+        PlaybackTrace.record(context, "media session seek to ${pos / 1000}s")
+        delegate.onSeekTo(pos)
+    }
+
+    override fun onPlayMediaItem(metadata: MediaMetadataCompat?) {
+        PlaybackTrace.record(context, "media session play item ${metadata?.description?.mediaId}")
+        delegate.onPlayMediaItem(metadata)
+    }
+
     override fun onPlayFromUri(uri: Uri?, extras: Bundle?) {
+        PlaybackTrace.record(context, "media session play from uri")
         FlaxMediaSessionHelper.activateMediaSession(context)
         delegate.onPlayFromUri(uri, extras)
     }
@@ -253,6 +277,7 @@ class FlaxServiceListenerWrapper(
     }
 
     override fun onPrepareFromMediaId(mediaId: String?, extras: Bundle?) {
+        PlaybackTrace.record(context, "media session prepare $mediaId")
         FlaxMediaSessionHelper.activateMediaSession(context)
         delegate.onPrepareFromMediaId(mediaId, extras)
     }
