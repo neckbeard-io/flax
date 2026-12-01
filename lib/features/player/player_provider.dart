@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:collection/collection.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,12 +18,15 @@ import 'package:flax/core/providers/library_provider.dart';
 import 'package:flax/core/providers/offline_mode_provider.dart';
 import 'package:flax/core/providers/server_provider.dart';
 import 'package:flax/domain/enums.dart';
+import 'package:flax/domain/models/play_queue.dart';
 import 'package:flax/domain/models/song.dart';
 import 'package:flax/domain/repositories/library_repository.dart';
 import 'package:flax/features/player/auto_cache.dart';
 import 'package:flax/features/player/gapless_probe.dart';
 import 'package:flax/features/player/stream_certificate_hook.dart';
 import 'package:flax/features/player/mpv_queue_map.dart';
+import 'package:flax/features/player/pending_start.dart';
+import 'package:flax/features/player/queue_restore_policy.dart';
 import 'package:flax/features/player/transport_intent.dart';
 import 'package:flax/features/settings/audio_output_settings.dart';
 import 'package:flax/features/settings/device_eq_provider.dart';
@@ -302,7 +304,35 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
   void _initCertificateChecks() {
     _player.setTlsVerify(true);
     _player.registerHook(mpv.Hook.load, timeout: const Duration(seconds: 5));
-    _subs.add(_player.stream.hook.listen(_certificates.handle));
+    _subs.add(
+      _player.stream.hook.listen((event) async {
+        if (event.hook == mpv.Hook.load) await _applyPendingStart();
+        await _certificates.handle(event);
+      }),
+    );
+  }
+
+  /// Where a resumed track opens. See [PendingStart].
+  final _pendingStart = PendingStart();
+
+  /// Opens the file mpv is loading at the armed position, if it is the armed
+  /// file. Never throws: the hook has to be answered either way.
+  Future<void> _applyPendingStart() async {
+    if (!_pendingStart.isArmed) return;
+    try {
+      final file = await _player.getRawProperty('stream-open-filename');
+      final start = _pendingStart.take(file);
+      if (start == null) return;
+      await _player.setRawProperty(
+        'file-local-options/start',
+        mpvStartOption(start),
+      );
+      PlaybackTrace.record(
+        'opening the track at ${formatTracePosition(start)}',
+      );
+    } catch (e) {
+      AppLogger.w('Player', 'Could not set the start position: $e');
+    }
   }
 
   /// Starts the track-boundary instrumentation, when asked for.
@@ -662,6 +692,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     int index, {
     required bool play,
     bool Function()? standDown,
+    Duration startAt = Duration.zero,
   }) async {
     final connectivity = await _getConnectivity();
     TranscodeParameters? transcode;
@@ -745,6 +776,11 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
       // An mpv slot, not a queue index: songs that could not be handed to mpv
       // leave gaps, so the two diverge after the first one.
       final targetIndex = _mpvMap.startIndexFor(index);
+      if (startAt > Duration.zero) {
+        _pendingStart.arm(medias[targetIndex].uri, startAt);
+      } else {
+        _pendingStart.clear();
+      }
       await _player.openAll(medias, play: start, index: targetIndex);
       return true;
     });
@@ -761,6 +797,11 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
   /// — audibly starting the track from the top before jumping to where it was
   /// left. Loading paused, seeking once mpv reports the file loaded, and only
   /// then unpausing makes the saved position the first thing heard.
+  ///
+  /// The wait for the load gave up after 3s, though, and a stream slower than
+  /// that to open lost its seek and started from the top. The position is now
+  /// handed to mpv as it opens the file ([PendingStart]); the seek is only the
+  /// fallback for a load the hook did not see.
   Future<void> _openAt(
     List<Song> songs,
     int index,
@@ -787,11 +828,21 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
       index,
       play: false,
       standDown: standDown,
+      startAt: position,
     );
     if (!opened) return;
     if (loaded != null) {
       await loaded;
-      await _player.seek(position);
+      // The load hook normally opens the file at [position] already. Still
+      // armed means it never saw this file, so fall back to seeking.
+      if (_pendingStart.isArmed) {
+        _pendingStart.clear();
+        PlaybackTrace.record(
+          'start position not applied on load; seeking to '
+          '${formatTracePosition(position)}',
+        );
+        await _player.seek(position);
+      }
     }
     if (play) {
       await _startPlayback();
@@ -1598,20 +1649,37 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
   static const _prefsKeyQueue = 'flax_play_queue';
   static const _prefsKeyCurrentId = 'flax_play_queue_current';
   static const _prefsKeyPositionMs = 'flax_play_queue_position';
+
+  /// When the queue was last saved on this device, in ms since the epoch.
+  static const _prefsKeySavedAt = 'flax_play_queue_saved_at';
+
+  /// The [_prefsKeySavedAt] of the last save the server accepted. Equal to it
+  /// when the server has this device's latest queue.
+  static const _prefsKeyServerSavedAt = 'flax_play_queue_server_saved_at';
   static const _prefsKeyVolume = 'flax_volume';
   static const _prefsKeyMuted = 'flax_muted';
 
+  /// The queue this device had saved when it launched, for weighing against
+  /// the server's. See [chooseRestoredQueue].
+  SavedQueue? _savedAtLaunch;
+
+  /// Whether the last save reached the server, so the trace notes only when
+  /// that changes rather than every ten seconds.
+  bool? _lastServerSaveOk;
+
   Future<void> _restorePlayQueue() async {
-    // Restore from local cache first for instantaneous startup availability.
-    // This immediately populates the currentSong, queue, and position (within milliseconds)
-    // so MediaSession, Android Auto, and Now Playing are ready without waiting for network I/O.
+    // This device's queue first: it is on disk, so Now Playing, the media
+    // session and Android Auto have something to show at once.
     final restoredLocally = await _restoreFromLocal();
     final syncQueue = await _ref
         .read(syncQueueWithServerProvider.notifier)
         .loaded;
     if (syncQueue) {
-      // In background, sync with server queue if enabled
-      unawaited(_restoreFromServer());
+      // Then the server's, which may be newer. Awaited, so a resume from the
+      // car or a media button waits for it too, within [waitForRestore]'s
+      // limit; it used to run on its own, and a play that arrived first always
+      // kept this device's queue while one started from the app did not.
+      await _restoreFromServer();
     } else if (!restoredLocally) {
       AppLogger.i('Player', 'No play queue to restore');
     }
@@ -1619,11 +1687,12 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
 
   Future<bool> _restoreFromServer() async {
     if (_ref.read(isOfflineModeProvider)) {
-      AppLogger.i('Player', 'Offline: not asking the server for the queue');
+      PlaybackTrace.record(
+        'offline: not checking the server for a newer queue',
+      );
       return false;
     }
     final queueBefore = state.queue;
-    final indexBefore = state.queueIndex;
     final requestsBefore = _playRequests;
     bool playRequested() => _playRequests != requestsBefore;
     try {
@@ -1631,7 +1700,12 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
       if (client == null) return false;
 
       final pq = await client.getPlayQueue();
-      if (pq == null || pq.songs.isEmpty) return false;
+      if (pq == null || pq.songs.isEmpty) {
+        PlaybackTrace.record('the server has no saved queue');
+        if (_savedAtLaunch?.reachedServer == false) unawaited(_saveQueue());
+        return false;
+      }
+      PlaybackTrace.record('server queue: ${_describeServerQueue(pq)}');
 
       // The server queue only fills in for the local one; it never replaces a
       // queue that has been touched since, and never interrupts playback. It
@@ -1644,25 +1718,34 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
         );
         return false;
       }
-      final sameQueue =
-          pq.currentIndex == indexBefore &&
-          const ListEquality<String>().equals(
-            [for (final s in pq.songs) s.id],
-            [for (final s in queueBefore) s.id],
-          );
-      if (sameQueue) return true;
 
-      PlaybackTrace.record(
-        'server queue replaces the restored one, playing=${state.isPlaying}',
-      );
+      final decision = chooseRestoredQueue(local: _savedAtLaunch, server: pq);
+      if (!decision.takeServer) {
+        PlaybackTrace.record('kept this device\'s queue: ${decision.reason}');
+        if (decision.pushLocal) {
+          PlaybackTrace.record('sending this device\'s queue to the server');
+          unawaited(_saveQueue());
+        }
+        return true;
+      }
+
+      PlaybackTrace.record('took the server\'s queue: ${decision.reason}');
       await _applyRestoredQueue(
         pq.songs,
         pq.currentIndex,
         pq.positionMs,
         standDown: playRequested,
       );
-      // Also save locally so offline restore works next time
-      _saveLocal(pq.songs, pq.songs[pq.currentIndex].id, pq.positionMs);
+      // Saved here too, so an offline launch next time resumes it. It came
+      // from the server, so the server already has it.
+      final savedAt = pq.changed ?? DateTime.now();
+      _saveLocal(
+        pq.songs,
+        pq.songs[pq.currentIndex].id,
+        pq.positionMs,
+        savedAt,
+        reachedServer: true,
+      );
       AppLogger.i(
         'Player',
         'Restored from server: ${pq.songs.length} songs, '
@@ -1670,17 +1753,32 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
       );
       return true;
     } catch (e) {
-      AppLogger.w('Player', 'Server restore failed: $e');
+      PlaybackTrace.record('could not check the server\'s queue: $e');
       return false;
     }
   }
+
+  static String _describeServerQueue(PlayQueue pq) {
+    final place = describeQueuePlace(pq.songs, pq.currentIndex, pq.positionMs);
+    final changed = pq.changed;
+    final when = changed == null ? '' : ', saved ${_traceTime(changed)}';
+    final by = pq.changedBy == null ? '' : ' by ${pq.changedBy}';
+    return '$place$when$by';
+  }
+
+  /// Local date and time to the second, as the trace writes them.
+  static String _traceTime(DateTime t) =>
+      t.toLocal().toIso8601String().substring(0, 19);
 
   Future<bool> _restoreFromLocal() async {
     final queueBefore = state.queue;
     try {
       final prefs = await SharedPreferences.getInstance();
       final queueJson = prefs.getString(_prefsKeyQueue);
-      if (queueJson == null) return false;
+      if (queueJson == null) {
+        PlaybackTrace.record('no queue saved on this device');
+        return false;
+      }
 
       final List<dynamic> decoded = jsonDecode(queueJson) as List<dynamic>;
       final songs = decoded
@@ -1690,6 +1788,22 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
 
       final currentId = prefs.getString(_prefsKeyCurrentId);
       final positionMs = prefs.getInt(_prefsKeyPositionMs) ?? 0;
+      final savedAtMs = prefs.getInt(_prefsKeySavedAt);
+      final savedAt = savedAtMs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(savedAtMs);
+      // A queue saved before flax kept these is treated as on the server,
+      // which is what every launch assumed until then.
+      final reachedServer =
+          savedAtMs == null ||
+          savedAtMs == prefs.getInt(_prefsKeyServerSavedAt);
+      _savedAtLaunch = SavedQueue(
+        songIds: [for (final s in songs) s.id],
+        currentId: currentId,
+        positionMs: positionMs,
+        savedAt: savedAt,
+        reachedServer: reachedServer,
+      );
 
       int idx = 0;
       if (currentId != null) {
@@ -1697,19 +1811,19 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
         if (found >= 0) idx = found;
       }
 
+      PlaybackTrace.record(
+        'this device\'s queue: ${describeQueuePlace(songs, idx, positionMs)}'
+        '${savedAt == null ? '' : ', saved ${_traceTime(savedAt)}'}'
+        '${reachedServer ? '' : ', never reached the server'}',
+      );
       if (!identical(state.queue, queueBefore)) {
-        AppLogger.i('Player', 'Queue set before the restore finished; kept');
+        PlaybackTrace.record('a queue was chosen before it loaded; kept that');
         return false;
       }
       await _applyRestoredQueue(songs, idx, positionMs);
-      AppLogger.i(
-        'Player',
-        'Restored from local: ${songs.length} songs, '
-            'index=$idx, position=${positionMs}ms',
-      );
       return true;
     } catch (e) {
-      AppLogger.w('Player', 'Local restore failed: $e');
+      PlaybackTrace.record('could not read this device\'s queue: $e');
       return false;
     }
   }
@@ -1767,18 +1881,21 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     final queue = state.queue;
     final positionMs = state.position.inMilliseconds;
     if (song == null || queue.isEmpty) return;
+    final savedAt = DateTime.now();
 
     // Always save locally
-    _saveLocal(queue, song.id, positionMs);
+    final local = _saveLocal(queue, song.id, positionMs, savedAt);
 
     // Only save to server if server queue sync is enabled, and never while
     // offline — the local copy above is what the next launch restores.
     // Providers are read before waiting on the setting, since this also runs
     // as the player is disposed.
     final syncQueue = _ref.read(syncQueueWithServerProvider.notifier).loaded;
-    if (_ref.read(isOfflineModeProvider)) return;
+    if (_ref.read(isOfflineModeProvider)) {
+      _noteServerSave(false, 'offline');
+      return;
+    }
 
-    // Try to save to server
     try {
       final client = _ref.read(subsonicClientProvider);
       if (client == null || !await syncQueue) return;
@@ -1788,24 +1905,57 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
         song.id,
         positionMs,
       );
+      await local;
+      await _markReachedServer(savedAt);
+      _noteServerSave(true);
     } catch (e) {
       AppLogger.w('Player', 'Failed to save play queue to server: $e');
+      _noteServerSave(false, '$e');
     }
+  }
+
+  /// Traces a change in whether queue saves reach the server.
+  void _noteServerSave(bool ok, [String? why]) {
+    if (_lastServerSaveOk == ok) return;
+    _lastServerSaveOk = ok;
+    PlaybackTrace.record(
+      ok
+          ? 'queue saves reach the server'
+          : 'queue saved on this device only ($why)',
+    );
   }
 
   Future<void> _saveLocal(
     List<Song> songs,
     String currentId,
     int positionMs,
-  ) async {
+    DateTime savedAt, {
+    bool reachedServer = false,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final songsJson = jsonEncode(songs.map((s) => s.toJson()).toList());
       await prefs.setString(_prefsKeyQueue, songsJson);
       await prefs.setString(_prefsKeyCurrentId, currentId);
       await prefs.setInt(_prefsKeyPositionMs, positionMs);
+      await prefs.setInt(_prefsKeySavedAt, savedAt.millisecondsSinceEpoch);
+      if (reachedServer) await _markReachedServer(savedAt);
     } catch (e) {
       AppLogger.w('Player', 'Failed to save play queue locally: $e');
+    }
+  }
+
+  /// Records that the save made at [savedAt] reached the server. A later save
+  /// made meanwhile keeps its own time, so it still reads as not sent.
+  Future<void> _markReachedServer(DateTime savedAt) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(
+        _prefsKeyServerSavedAt,
+        savedAt.millisecondsSinceEpoch,
+      );
+    } catch (e) {
+      AppLogger.w('Player', 'Failed to note the queue reached the server: $e');
     }
   }
 
@@ -1825,6 +1975,11 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     await waitForRestore();
     if (mounted) {
       state = state.copyWith(clearPlaybackError: true);
+    }
+    if (state.queue.isNotEmpty && !state.isPlaying) {
+      PlaybackTrace.record(
+        'resuming ${describeQueuePlace(state.queue, state.queueIndex, state.position.inMilliseconds)}',
+      );
     }
     if (state.queue.isNotEmpty && !_mpvQueueInSync) {
       await _openAt(state.queue, state.queueIndex, state.position, play: true);
