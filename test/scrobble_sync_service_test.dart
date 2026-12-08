@@ -6,6 +6,7 @@ import 'package:flax/core/providers/server_provider.dart';
 import 'package:flax/domain/models/models.dart';
 import 'package:flax/services/database/database.dart';
 import 'package:flax/services/database/library_dao.dart';
+import 'package:flax/services/platform/car_connection_service.dart';
 import 'package:flax/services/scrobble/scrobble_sync_service.dart';
 import 'package:flax/services/subsonic/subsonic_client.dart';
 
@@ -117,6 +118,49 @@ void main() {
       // Database is cleared
       final remaining = await dao.getPendingScrobbles(_testServer.id);
       expect(remaining, isEmpty);
+    },
+  );
+
+  test(
+    'plays saved in the car are sent on leaving it, with no frames drawn',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          flaxDatabaseProvider.overrideWithValue(db),
+          libraryDaoProvider.overrideWithValue(dao),
+          activeServerProvider.overrideWith((ref) => _testServer),
+          subsonicClientProvider.overrideWith((ref) => fakeClient),
+          isCarConnectedProvider.overrideWith(
+            (ref) => CarConnectionNotifier(true),
+          ),
+          // "Offline in the car": derived, as in the app.
+          isOfflineModeProvider.overrideWith(
+            (ref) => ref.watch(isCarConnectedProvider),
+          ),
+          serverReachabilityProvider.overrideWith(
+            (ref) => _FakeServerReachabilityNotifier(true),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      // A phone in the background draws nothing, and Riverpod tells a derived
+      // provider's listeners it changed only on a frame.
+      // ignore: invalid_use_of_internal_member
+      container.scheduler.flutterVsyncs.add((_) {});
+      container.read(scrobbleSyncServiceProvider);
+      container.read(isOfflineModeProvider);
+      await dao.insertPendingScrobble(
+        _testServer.id,
+        'song-1',
+        DateTime.utc(2026, 9, 1),
+      );
+
+      container.read(isCarConnectedProvider.notifier).setCarConnected(false);
+      for (var i = 0; i < 100 && fakeClient.scrobbles.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+
+      expect(fakeClient.scrobbles.map((s) => s.id), ['song-1']);
     },
   );
 

@@ -10,8 +10,22 @@ enum AudioFocusAction { none, pause, resume }
 /// pause and stay paused. Navigation prompts allow ducking (`duck`), which
 /// Android does by lowering flax's volume itself. Another music app taking
 /// over for good (`unknown`) pauses with nothing to come back to.
+///
+/// Playing counts from the moment focus is granted ([starting]), not from
+/// when mpv reports it. Android Auto takes focus a few milliseconds after
+/// telling flax to play on connect; that loss used to land before mpv said it
+/// was playing, so it was ignored and flax played on holding no focus.
+/// Behind a call nothing then stopped it, and when the call ended it played
+/// out loud.
 class AudioFocusPolicy {
   bool _resumePending = false;
+  bool _starting = false;
+
+  /// Focus was granted to start playing, and mpv has not said it is yet.
+  void starting() => _starting = true;
+
+  /// mpv reported playing.
+  void started() => _starting = false;
 
   AudioFocusAction onInterruption(
     AudioInterruptionEvent event, {
@@ -24,22 +38,25 @@ class AudioFocusPolicy {
       _resumePending = false;
       return AudioFocusAction.resume;
     }
-    switch (event.type) {
-      case AudioInterruptionType.duck:
-        return AudioFocusAction.none;
-      case AudioInterruptionType.pause:
-        if (!isPlaying) return AudioFocusAction.none;
-        _resumePending = true;
-        return AudioFocusAction.pause;
-      case AudioInterruptionType.unknown:
-        _resumePending = false;
-        return isPlaying ? AudioFocusAction.pause : AudioFocusAction.none;
+    if (event.type == AudioInterruptionType.duck) return AudioFocusAction.none;
+
+    final playing = isPlaying || _starting;
+    _starting = false;
+    if (event.type == AudioInterruptionType.unknown) {
+      _resumePending = false;
+      return playing ? AudioFocusAction.pause : AudioFocusAction.none;
     }
+    if (!playing) return AudioFocusAction.none;
+    _resumePending = true;
+    return AudioFocusAction.pause;
   }
 
   /// Someone played or paused on purpose during the interruption: whatever
   /// they chose stands when it ends.
-  void cancel() => _resumePending = false;
+  void cancel() {
+    _resumePending = false;
+    _starting = false;
+  }
 }
 
 /// Asks for audio focus through [setActive], `AudioSession.setActive`, and

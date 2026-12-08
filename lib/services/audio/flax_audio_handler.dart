@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flax/core/logging/app_logger.dart';
 import 'package:flax/core/logging/playback_trace.dart';
 import 'package:flax/core/providers/library_provider.dart';
+import 'package:flax/core/providers/connectivity_provider.dart';
 import 'package:flax/core/providers/offline_mode_provider.dart';
 import 'package:flax/core/providers/server_provider.dart';
 import 'package:flax/domain/enums.dart';
@@ -156,6 +157,11 @@ class FlaxAudioHandler extends BaseAudioHandler {
     _browseOffline = _isOffline;
     _container.listen<bool>(isOfflineModeProvider, (_, _) => _onModeInput());
     _container.listen<bool>(isCarConnectedProvider, (_, _) => _onModeInput());
+    // Offline mode is derived, and Riverpod tells its listeners it changed
+    // only on a frame, which the phone does not draw while flax is in the
+    // background. Its inputs notify at once, so losing signal on the drive
+    // reaches the car without flax being opened.
+    _container.listen(connectivityStreamProvider, (_, _) => _onModeInput());
     _container.listen<bool>(
       serverReachabilityProvider.select((r) => r.isReachable),
       (_, _) => _onModeInput(),

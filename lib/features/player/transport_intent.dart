@@ -27,4 +27,7 @@ class TransportIntent {
 
   /// Whether a play was asked for after [mark], and is still the latest word.
   bool playRequestedSince(int mark) => _sequence != mark && _playing;
+
+  /// Whether a pause was asked for after [mark], and is still the latest word.
+  bool pauseRequestedSince(int mark) => _sequence != mark && !_playing;
 }

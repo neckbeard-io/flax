@@ -142,6 +142,17 @@ class DeviceEqController {
       (_, next) => _onEndpoint(next),
       fireImmediately: true,
     );
+    // [activeAudioEndpointProvider] is derived, and Riverpod refreshes a
+    // derived provider for its listeners only when Flutter draws a frame.
+    // Nothing is drawn while flax is in the background, so the car's output
+    // never reached [_onEndpoint] and its EQ went in only once flax was
+    // opened. The sources notify at once; each prompts a read, which refreshes
+    // it.
+    _sourceSubs = [
+      _ref.listen(systemOutputProvider, (_, _) => _sourceChanged()),
+      _ref.listen(audioOutputSettingsProvider, (_, _) => _sourceChanged()),
+      _ref.listen(audioDevicesProvider, (_, _) => _sourceChanged()),
+    ];
     _eqSub = _ref.listen<EqState>(eqProvider, (_, _) => _scheduleSave());
     _autoEqSub = _ref.listen<AutoEqState>(
       autoEqProvider,
@@ -160,6 +171,7 @@ class DeviceEqController {
   final DateTime Function() _now;
 
   late final ProviderSubscription<AudioEndpoint?> _endpointSub;
+  late final List<ProviderSubscription<Object?>> _sourceSubs;
   late final ProviderSubscription<EqState> _eqSub;
   late final ProviderSubscription<AutoEqState> _autoEqSub;
   late final ProviderSubscription<EqEngine> _engineSub;
@@ -211,6 +223,14 @@ class DeviceEqController {
   /// The settle also rides out a route that flaps while a Bluetooth device
   /// connects, and lets the saved Audio Output choice load before the default
   /// device is taken for the one in use.
+  /// Something the output is worked out from changed. Read after a microtask:
+  /// a listener must not read providers itself.
+  void _sourceChanged() {
+    scheduleMicrotask(() {
+      if (mounted) _onEndpoint(_ref.read(activeAudioEndpointProvider));
+    });
+  }
+
   void _onEndpoint(AudioEndpoint? endpoint) {
     if (endpoint == null) return;
     _pendingEndpoint = endpoint;
@@ -465,6 +485,9 @@ class DeviceEqController {
     _endpointTimer?.cancel();
     _saveTimer?.cancel();
     _endpointSub.close();
+    for (final sub in _sourceSubs) {
+      sub.close();
+    }
     _eqSub.close();
     _autoEqSub.close();
     _engineSub.close();

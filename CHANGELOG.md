@@ -25,6 +25,9 @@ Releases before v0.1.8 predate this file. Their notes are on the
 - Choosing the playing song in a car's track list resumes it instead of starting over.
 - Resuming on a slow connection no longer restarts the song from the beginning.
 - Shared queue: a queue played offline is no longer replaced by an older server copy.
+- Android Auto: connecting during a call no longer plays music behind it, then out loud.
+- Each audio device's EQ now switches in with flax in the background, not when it is next opened.
+- Plays saved offline in the car are reported to the server as soon as you leave it.
 
 ## v0.8.0 — 2026-11-05
 
