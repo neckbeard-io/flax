@@ -1080,6 +1080,53 @@ void main() {
       },
     );
   });
+
+  group('FlaxAudioHandler queue item chosen', () {
+    const songs = [
+      Song(id: 'a', serverId: 'srv_1', title: 'One'),
+      Song(id: 'b', serverId: 'srv_1', title: 'Two'),
+      Song(id: 'c', serverId: 'srv_1', title: 'Three'),
+    ];
+
+    late _RecordingPlayer player;
+    late ProviderContainer carContainer;
+    late FlaxAudioHandler carHandler;
+
+    setUp(() {
+      player = _RecordingPlayer(
+        PlayerState(
+          currentSong: songs[1],
+          queue: songs,
+          queueIndex: 1,
+          position: const Duration(seconds: 83),
+        ),
+      );
+      carContainer = ProviderContainer(
+        overrides: [
+          libraryRepositoryProvider.overrideWithValue(mockRepo),
+          subsonicClientProvider.overrideWithValue(mockClient),
+          playerProvider.overrideWith((ref) => player),
+        ],
+      );
+      carHandler = FlaxAudioHandler(carContainer);
+    });
+
+    tearDown(() => carContainer.dispose());
+
+    // A car on Bluetooth can resume by choosing the playing row of its Now
+    // Playing list. That restarted the track from the top.
+    test('the current track resumes where it was', () async {
+      await carHandler.skipToQueueItem(1);
+      expect(player.plays, 1);
+      expect(player.jumps, isEmpty);
+    });
+
+    test('another track plays from its start', () async {
+      await carHandler.skipToQueueItem(2);
+      expect(player.plays, 0);
+      expect(player.jumps, [2]);
+    });
+  });
 }
 
 /// A library whose albums all carry [coverArtId].
@@ -1097,4 +1144,28 @@ class _AlbumCoverRepo extends MockLibraryRepository {
       coverArtId: coverArtId,
     ),
   );
+}
+
+/// A player that records what the media session asked of it.
+class _RecordingPlayer extends StateNotifier<PlayerState>
+    implements PlayerNotifier {
+  _RecordingPlayer(super.state);
+
+  int plays = 0;
+  final jumps = <int>[];
+
+  @override
+  Future<void> waitForRestore() async {}
+
+  @override
+  void notePlayRequested() {}
+
+  @override
+  Future<void> play({String source = 'app'}) async => plays++;
+
+  @override
+  Future<void> playTrackAt(int index) async => jumps.add(index);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

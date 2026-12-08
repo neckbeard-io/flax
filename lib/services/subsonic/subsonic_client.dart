@@ -694,7 +694,9 @@ class SubsonicClient implements MusicBackend {
       return PlayQueue(
         songs: songs,
         currentId: pq['current'] as String?,
-        positionMs: pq['position'] as int? ?? 0,
+        positionMs: (pq['position'] as num?)?.toInt() ?? 0,
+        changed: DateTime.tryParse(pq['changed'] as String? ?? ''),
+        changedBy: pq['changedBy'] as String?,
       );
     } catch (_) {
       return null;
