@@ -10,6 +10,8 @@ Releases before v0.1.8 predate this file. Their notes are on the
 
 ## Unreleased
 
+## v0.9.0 — 2026-12-07
+
 ### Added
 - Search song results: tap the artist or album name to open it.
 - Play queue follows the playing track; scroll away and an arrow brings you back.
@@ -20,8 +22,7 @@ Releases before v0.1.8 predate this file. Their notes are on the
 
 ### Fixed
 - A song queued twice: only the playing copy is highlighted, and tapping plays that copy.
-- Bluetooth car stereos now follow track changes, not just the first song's title and art.
-- Bluetooth car stereos now check the playing song in their track list, not always the first.
+- Bluetooth car stereos now follow track changes and show the playing song in their track list.
 - Choosing the playing song in a car's track list resumes it instead of starting over.
 - Resuming on a slow connection no longer restarts the song from the beginning.
 - Shared queue: a queue played offline is no longer replaced by an older server copy.
