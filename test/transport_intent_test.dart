@@ -43,4 +43,13 @@ void main() {
     intent.play();
     expect(intent.playRequestedSince(mark), isTrue);
   });
+
+  test('a pause since the mark is seen', () {
+    final mark = intent.mark();
+    expect(intent.pauseRequestedSince(mark), isFalse);
+    intent.pause();
+    expect(intent.pauseRequestedSince(mark), isTrue);
+    intent.play();
+    expect(intent.pauseRequestedSince(mark), isFalse);
+  });
 }

@@ -9,6 +9,7 @@ import 'package:flax/core/providers/connectivity_provider.dart';
 import 'package:flax/core/providers/library_provider.dart';
 import 'package:flax/core/providers/offline_mode_provider.dart';
 import 'package:flax/core/providers/server_provider.dart';
+import 'package:flax/services/platform/car_connection_service.dart';
 import 'package:flax/services/subsonic/subsonic_client.dart';
 
 final scrobbleSyncServiceProvider = Provider<ScrobbleSyncService>((ref) {
@@ -56,6 +57,16 @@ class ScrobbleSyncService {
 
     // 3. Offline Mode Deactivation (offline -> online)
     _ref.listen<bool>(isOfflineModeProvider, (prev, next) {
+      if (!next && prev == true) {
+        _scheduleDrain();
+      }
+    });
+
+    // Offline mode is derived, and Riverpod tells a derived provider's
+    // listeners it changed only on a frame, which a phone in the background
+    // never draws. Leaving the car is what lifts "offline in the car", so the
+    // plays saved on the drive are sent then, not when flax is next opened.
+    _ref.listen<bool>(isCarConnectedProvider, (prev, next) {
       if (!next && prev == true) {
         _scheduleDrain();
       }

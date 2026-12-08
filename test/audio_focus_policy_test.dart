@@ -84,6 +84,63 @@ void main() {
     );
   });
 
+  group('while starting to play', () {
+    test('Android Auto taking focus on connect pauses', () {
+      // Focus granted, then lost before mpv has said it is playing.
+      policy.starting();
+      expect(
+        policy.onInterruption(lostForGood, isPlaying: false),
+        AudioFocusAction.pause,
+      );
+    });
+
+    test('a call taking focus pauses and resumes after it', () {
+      policy.starting();
+      expect(
+        policy.onInterruption(lostForAWhile, isPlaying: false),
+        AudioFocusAction.pause,
+      );
+      expect(
+        policy.onInterruption(returned, isPlaying: false),
+        AudioFocusAction.resume,
+      );
+    });
+
+    test('counts once', () {
+      policy.starting();
+      policy.onInterruption(lostForGood, isPlaying: false);
+      expect(
+        policy.onInterruption(lostForGood, isPlaying: false),
+        AudioFocusAction.none,
+      );
+    });
+
+    test('ends when mpv plays or someone chooses', () {
+      policy.starting();
+      policy.started();
+      expect(
+        policy.onInterruption(lostForGood, isPlaying: false),
+        AudioFocusAction.none,
+      );
+
+      policy.starting();
+      policy.cancel();
+      expect(
+        policy.onInterruption(lostForGood, isPlaying: false),
+        AudioFocusAction.none,
+      );
+    });
+
+    test('a navigation prompt does not end it', () {
+      policy.starting();
+      policy.onInterruption(duck, isPlaying: false);
+      expect(
+        policy.onInterruption(lostForGood, isPlaying: false),
+        AudioFocusAction.pause,
+      );
+    });
+  });
+
   group('requestAudioFocus', () {
     late _FocusPlugin plugin;
     setUp(() => plugin = _FocusPlugin());

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -62,7 +63,12 @@ void main() {
     ).writeAsStringSync('GraphicEQ: 20 -1.0; 1000 2.0; 20000 -4.0');
   }
 
-  ProviderContainer build() {
+  late StreamController<AudioEndpoint> systemOutput;
+
+  /// [derived]: the output reaches the controller the way it does in the app,
+  /// from the platform through [activeAudioEndpointProvider], rather than
+  /// from [output].
+  ProviderContainer build({bool derived = false}) {
     output = StateProvider<AudioEndpoint?>((_) => null);
     final c = ProviderContainer(
       overrides: [
@@ -70,7 +76,11 @@ void main() {
         autoEqDatabaseProvider.overrideWithValue(
           AutoEqDatabase(cacheDirOverride: autoEqDir),
         ),
-        activeAudioEndpointProvider.overrideWith((ref) => ref.watch(output)),
+        systemOutputSourceProvider.overrideWithValue(
+          _StreamedOutput(systemOutput.stream),
+        ),
+        if (!derived)
+          activeAudioEndpointProvider.overrideWith((ref) => ref.watch(output)),
         deviceEqControllerProvider.overrideWith((ref) {
           final controller = DeviceEqController(
             ref,
@@ -91,10 +101,12 @@ void main() {
   setUp(() {
     autoEqDir = Directory.systemTemp.createTempSync('flax_device_eq_');
     db = FlaxDatabase.memory();
+    systemOutput = StreamController<AudioEndpoint>.broadcast();
   });
 
   tearDown(() async {
     container.dispose();
+    await systemOutput.close();
     await db.close();
     autoEqDir.deleteSync(recursive: true);
   });
@@ -292,6 +304,24 @@ void main() {
     expect(eq().presetName, 'Rock');
   });
 
+  test('follows the output while no frames are drawn', () async {
+    SharedPreferences.setMockInitialValues(savedEq());
+    container = build(derived: true);
+    // A phone in the car with flax in the background draws nothing, and
+    // Riverpod refreshes a derived provider for its listeners on a frame.
+    // ignore: invalid_use_of_internal_member
+    container.scheduler.flutterVsyncs.add((_) {});
+
+    systemOutput.add(speakers);
+    await until(() => deviceEq().device?.deviceId == speakers.id);
+    final rock = deviceEq().activeProfileId;
+
+    systemOutput.add(cans);
+    await until(() => deviceEq().device?.deviceId == cans.id);
+    expect(deviceEq().activeProfileId, isNot(rock));
+    expect(eq().presetName, 'Flat');
+  });
+
   group('AudioDeviceDao', () {
     late AudioDeviceDao dao;
 
@@ -453,4 +483,13 @@ void main() {
       expect(AudioEndpoint.fromPlatform(null), isNull);
     });
   });
+}
+
+class _StreamedOutput implements SystemOutputSource {
+  _StreamedOutput(this._stream);
+
+  final Stream<AudioEndpoint> _stream;
+
+  @override
+  Stream<AudioEndpoint> watch() => _stream;
 }

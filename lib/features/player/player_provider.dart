@@ -362,6 +362,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
       _player.stream.playing.listen((playing) {
         // The trace records what was asked for; this is whether it took.
         PlaybackTrace.record(playing ? 'mpv playing' : 'mpv paused');
+        if (playing) _audioFocus.started();
         if (mounted) {
           state = state.copyWith(
             isPlaying: playing,
@@ -749,6 +750,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     }
 
     // Asked before the load, which starts playing by itself when told to.
+    final intentMark = _intent.mark();
     final start = play && await _requestAudioFocus();
 
     // Loading replaces the whole playlist, so it waits for any edit of the
@@ -785,7 +787,15 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
       return true;
     });
     if (!loaded) return false;
-    if (start) await _player.play();
+    if (start) {
+      // The load unpauses mpv as it finishes, over a pause that came while it
+      // ran: losing audio focus to a call, say.
+      if (_intent.pauseRequestedSince(intentMark)) {
+        await _player.pause();
+      } else {
+        await _player.play();
+      }
+    }
 
     return true;
   }
@@ -858,7 +868,10 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     if (!Platform.isAndroid && !Platform.isIOS) return true;
     try {
       final session = await AudioSession.instance;
-      if (await requestAudioFocus(session.setActive)) return true;
+      if (await requestAudioFocus(session.setActive)) {
+        _audioFocus.starting();
+        return true;
+      }
       PlaybackTrace.record('audio focus refused; staying paused');
       return false;
     } catch (e) {
@@ -868,7 +881,11 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
   }
 
   Future<void> _startPlayback() async {
-    if (await _requestAudioFocus()) await _player.play();
+    final intentMark = _intent.mark();
+    if (!await _requestAudioFocus()) return;
+    // Focus lost, or a pause, while it was being asked for.
+    if (_intent.pauseRequestedSince(intentMark)) return;
+    await _player.play();
   }
 
   /// mpv moved to another entry by itself, which is what a gapless advance
