@@ -1097,20 +1097,35 @@ class AudioCacheService {
     return finished;
   }
 
+  /// The album's whole track list, fetched from the server when the library
+  /// holds fewer than [expectedCount] of its tracks.
+  ///
+  /// A track can reach the library without the rest of its album: from random
+  /// songs, a search or favorites. Downloading what the library held then
+  /// saved only those tracks, so an album downloaded from its artist's page
+  /// could arrive as one song out of thirteen.
+  Future<List<Song>> _albumTrackList(
+    LibraryRepository repo,
+    String albumId,
+    int expectedCount,
+  ) async {
+    final songs = await repo.watchAlbumSongs(albumId).first;
+    if (songs.isNotEmpty && songs.length >= expectedCount) return songs;
+    await repo.refreshAlbum(albumId);
+    return repo.watchAlbumSongs(albumId).first;
+  }
+
   /// Caches all songs in an album.
   Future<void> cacheAlbum(String albumId, {bool isPinned = true}) async {
     final repo = _ref.read(libraryRepositoryProvider);
     if (repo == null) return;
     final dao = _ref.read(libraryDaoProvider);
 
-    var songs = await repo.watchAlbumSongs(albumId).first;
-    if (songs.isEmpty) {
-      await repo.refreshAlbum(albumId);
-      songs = await repo.watchAlbumSongs(albumId).first;
-    }
+    var album = await repo.watchAlbum(albumId).first;
+    final songs = await _albumTrackList(repo, albumId, album?.songCount ?? 0);
     if (songs.isEmpty) return;
 
-    final album = await repo.watchAlbum(albumId).first;
+    album ??= await repo.watchAlbum(albumId).first;
     if (album?.artistId != null) {
       final client = _ref.read(subsonicClientProvider);
       if (client != null) {
@@ -1288,12 +1303,7 @@ class AudioCacheService {
 
     final allSongs = <Song>[];
     for (final album in albums) {
-      var songs = await repo.watchAlbumSongs(album.id).first;
-      if (songs.isEmpty) {
-        await repo.refreshAlbum(album.id);
-        songs = await repo.watchAlbumSongs(album.id).first;
-      }
-      allSongs.addAll(songs);
+      allSongs.addAll(await _albumTrackList(repo, album.id, album.songCount));
     }
     if (allSongs.isEmpty) return;
 
