@@ -10,6 +10,9 @@ Releases before v0.1.8 predate this file. Their notes are on the
 
 ## Unreleased
 
+### Fixed
+- Downloading albums from an artist's page sometimes saved only one or two tracks.
+
 ## v0.9.0 — 2026-12-07
 
 ### Added
