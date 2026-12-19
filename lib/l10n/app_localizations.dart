@@ -1353,6 +1353,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show the playing track'**
   String get queueShowPlaying;
+
+  /// Tooltip on the phone's bar that shows download progress above the mini player; tapping it opens Downloads
+  ///
+  /// In en, this message translates to:
+  /// **'View downloads'**
+  String get viewDownloads;
+
+  /// Phone's download progress bar: its title when several downloads run at once
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 download running} other{{count} downloads running}}'**
+  String activeDownloadCount(int count);
 }
 
 class _AppLocalizationsDelegate

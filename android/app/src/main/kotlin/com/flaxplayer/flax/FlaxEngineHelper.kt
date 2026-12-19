@@ -49,6 +49,7 @@ object FlaxEngineHelper {
     private var installerEventSink: EventChannel.EventSink? = null
     private var apkDownloadCall: okhttp3.Call? = null
     private var configuredEngine: FlutterEngine? = null
+    private var appChannel: MethodChannel? = null
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
@@ -88,6 +89,11 @@ object FlaxEngineHelper {
             context.startActivity(Intent.makeRestartActivityTask(component))
             Runtime.getRuntime().exit(0)
         }, 150)
+    }
+
+    /** Shows [route] in the app, for a tap on one of flax's notifications. */
+    fun openRoute(route: String) {
+        appChannel?.invokeMethod("openRoute", route)
     }
 
     fun configure(flutterEngine: FlutterEngine, context: Context) {
@@ -274,6 +280,7 @@ object FlaxEngineHelper {
                     val rawTasks = call.argument<List<Map<String, Any?>>>("tasks")
                     val concurrency = call.argument<Int>("concurrency") ?: 4
                     val notificationTitle = call.argument<String>("notificationTitle")
+                    val batchId = call.argument<Number>("batchId")?.toInt() ?: 0
                     if (rawTasks != null) {
                         val tasks = rawTasks.mapNotNull { map ->
                             val songId = map["songId"] as? String ?: return@mapNotNull null
@@ -297,7 +304,7 @@ object FlaxEngineHelper {
                             )
                         }
                         result.success(
-                            FlaxDownloadManager.enqueue(appContext, tasks, concurrency, notificationTitle)
+                            FlaxDownloadManager.enqueue(appContext, tasks, batchId, concurrency, notificationTitle)
                         )
                     } else {
                         result.error("INVALID_ARGUMENT", "tasks list is required", null)
@@ -380,7 +387,9 @@ object FlaxEngineHelper {
             } catch (_: Exception) {}
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_CHANNEL).setMethodCallHandler { call, result ->
+        val app = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_CHANNEL)
+        appChannel = app
+        app.setMethodCallHandler { call, result ->
             when (call.method) {
                 "restart" -> restartApp(appContext, result)
                 else -> result.notImplemented()

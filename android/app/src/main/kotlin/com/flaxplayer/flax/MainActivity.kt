@@ -14,6 +14,11 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : AudioServiceActivity(), FlaxEngineHelper.PermissionHandler {
 
+    companion object {
+        /** The screen a notification opens, as a route Dart knows. */
+        const val EXTRA_OPEN_ROUTE = "com.flaxplayer.flax.OPEN_ROUTE"
+    }
+
     override fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -40,6 +45,16 @@ class MainActivity : AudioServiceActivity(), FlaxEngineHelper.PermissionHandler 
         applyOrientationPolicy(resources.configuration)
         super.onCreate(savedInstanceState)
         FlaxEngineHelper.permissionHandler = this
+        // A recreated Activity, or one reopened from recents, gets its old
+        // intent again; only a fresh tap should move the app.
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) openRequestedRoute(intent)
+    }
+
+    private fun openRequestedRoute(intent: Intent) {
+        val route = intent.getStringExtra(EXTRA_OPEN_ROUTE) ?: return
+        intent.removeExtra(EXTRA_OPEN_ROUTE)
+        FlaxEngineHelper.openRoute(route)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -90,6 +105,7 @@ class MainActivity : AudioServiceActivity(), FlaxEngineHelper.PermissionHandler 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        openRequestedRoute(intent)
         FlaxMediaSessionHelper.activateMediaSession(applicationContext)
     }
 

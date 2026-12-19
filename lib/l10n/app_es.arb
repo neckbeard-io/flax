@@ -207,5 +207,7 @@
   "queuePosition": "Pista {current} de {total}",
   "queueTotalTime": "{duration} en total",
   "queueTimeLeft": "Quedan {duration}",
-  "queueShowPlaying": "Mostrar la pista en reproducción"
+  "queueShowPlaying": "Mostrar la pista en reproducción",
+  "viewDownloads": "Ver descargas",
+  "activeDownloadCount": "{count, plural, =1{1 descarga en curso} other{{count} descargas en curso}}"
 }

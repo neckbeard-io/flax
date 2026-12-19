@@ -8,6 +8,7 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flax/app/app.dart';
 import 'package:flax/app/bootstrap.dart';
+import 'package:flax/app/notification_routes.dart';
 import 'package:flax/app/router.dart';
 import 'package:flax/app/screen_recovery.dart';
 import 'package:flax/core/logging/app_logger.dart';
@@ -102,6 +103,7 @@ Future<void> main() async {
   ScreenRecovery.install(
     goHome: () => container.read(routerProvider).go('/albums'),
   );
+  listenForNotificationRoutes(() => container.read(routerProvider));
 
   // Media service first, then the UI. When Android Auto starts the app there
   // is no screen to show, and its browse requests wait on this; starting it

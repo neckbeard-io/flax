@@ -22,6 +22,12 @@ object FlaxDownloadManager {
     val completedSessionTasks = AtomicInteger(0)
     val totalSessionBytes = AtomicLong(0)
 
+    /**
+     * The newest batch queued, reported with the end of the queue. A batch
+     * queued just after reads that report too, and must not take it as its own.
+     */
+    private var lastBatchId = 0
+
     var maxConcurrency: Int = 4
     var customNotificationTitle: String? = null
 
@@ -33,18 +39,33 @@ object FlaxDownloadManager {
      * Queues [tasks] and starts the service. False when Android refused to
      * start it, which it does once flax is in the background; the tasks are
      * taken back off the queue so the caller can fetch them another way.
+     *
+     * Adds to whatever is already downloading. Runs on the main thread, as the
+     * service's end-of-queue check does, so a batch queued while the last one
+     * winds down lands either before that check or after it, never in between.
      */
-    fun enqueue(context: Context, tasks: List<DownloadTask>, concurrency: Int = 4, notificationTitle: String? = null): Boolean {
+    fun enqueue(
+        context: Context,
+        tasks: List<DownloadTask>,
+        batchId: Int,
+        concurrency: Int = 4,
+        notificationTitle: String? = null
+    ): Boolean {
+        lastBatchId = batchId
         maxConcurrency = concurrency.coerceIn(1, 32)
         customNotificationTitle = notificationTitle
         val existingIds = pendingQueue.map { it.songId }.toSet() + activeTasks.keys
         val newTasks = tasks.filter { it.songId !in existingIds }
-        if (newTasks.isEmpty()) return true
 
-        newTasks.forEach { canceledSongIds.remove(it.songId) }
+        // Every task, not only the new ones: a track canceled a moment ago can
+        // still be winding down, and would stop without telling this batch.
+        tasks.forEach { canceledSongIds.remove(it.songId) }
         pendingQueue.addAll(newTasks)
         totalEnqueuedTasks.addAndGet(newTasks.size)
 
+        // Started even when every task was queued already: tasks a destroyed
+        // service left behind had no worker, and queueing them again did
+        // nothing.
         val intent = Intent(context, FlaxDownloadService::class.java).apply {
             action = FlaxDownloadService.ACTION_START_DOWNLOADS
         }
@@ -52,7 +73,7 @@ object FlaxDownloadManager {
             context.startForegroundService(intent)
             true
         } catch (e: Exception) {
-            val ids = newTasks.map { it.songId }.toSet()
+            val ids = tasks.map { it.songId }.toSet()
             pendingQueue.removeIf { it.songId in ids }
             totalEnqueuedTasks.addAndGet(-newTasks.size)
             false
@@ -192,11 +213,13 @@ object FlaxDownloadManager {
         )
     }
 
+    /** Call on the main thread, where [enqueue] runs: see [lastBatchId]. */
     fun notifyQueueCompleted(totalCompleted: Int, totalBytes: Long) {
         resetSession()
         sendEvent(
             mapOf(
                 "type" to "queue_completed",
+                "lastBatchId" to lastBatchId,
                 "totalCompleted" to totalCompleted,
                 "totalBytes" to totalBytes
             )

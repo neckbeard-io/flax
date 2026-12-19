@@ -705,4 +705,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get queueShowPlaying => '显示正在播放的曲目';
+
+  @override
+  String get viewDownloads => '查看下载';
+
+  @override
+  String activeDownloadCount(int count) {
+    return '$count 项下载正在进行';
+  }
 }

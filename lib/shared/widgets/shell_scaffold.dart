@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flax/app/nav_destinations.dart';
 import 'package:flax/features/player/mini_player.dart';
 import 'package:flax/features/player/now_playing_panels.dart';
+import 'package:flax/shared/widgets/active_downloads_bar.dart';
 import 'package:flax/shared/widgets/desktop_sidebar.dart';
 
 import 'package:flax/services/updater/update_provider.dart';
@@ -58,6 +59,9 @@ class ShellScaffold extends ConsumerWidget {
     final bottomBar = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // The sidebar has its own indicator, and Downloads shows the same
+        // progress in full.
+        if (!useSidebar && location != '/downloads') const ActiveDownloadsBar(),
         const MiniPlayer(),
         // With the sidebar showing, the destinations live there; keeping the
         // bottom bar too would duplicate them.

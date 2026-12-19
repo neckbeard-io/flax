@@ -758,4 +758,18 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get queueShowPlaying => 'Afficher le morceau en cours';
+
+  @override
+  String get viewDownloads => 'Voir les téléchargements';
+
+  @override
+  String activeDownloadCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count téléchargements en cours',
+      one: '1 téléchargement en cours',
+    );
+    return '$_temp0';
+  }
 }

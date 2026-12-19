@@ -12,7 +12,6 @@ import 'package:flax/shared/widgets/album_grid_tile.dart';
 import 'package:flax/shared/widgets/alphabet_scroller.dart';
 import 'package:flax/shared/widgets/hover_effects.dart';
 import 'package:flax/shared/widgets/layout_metrics.dart';
-import 'package:flax/shared/widgets/mobile_downloads_pill.dart';
 import 'package:flax/shared/widgets/offline_mode_toggle.dart';
 import 'package:flax/shared/widgets/window_buttons.dart';
 
@@ -118,11 +117,7 @@ class AlbumsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(width: 4),
                   ],
-                  if (!isDesktopPlatform) ...[
-                    const MobileActiveDownloadsPill(),
-                    const SizedBox(width: 8),
-                    const OfflineModeToggle(),
-                  ],
+                  if (!isDesktopPlatform) ...[const OfflineModeToggle()],
                 ],
               ),
             ),

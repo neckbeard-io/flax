@@ -10,7 +10,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.flaxplayer.flax.MainActivity
@@ -61,6 +63,11 @@ class FlaxDownloadService : Service() {
     private val isDownloading = AtomicBoolean(false)
     private val activeWorkerCount = java.util.concurrent.atomic.AtomicInteger(0)
     private val workerLock = Any()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** The newest start command, main thread only; see [checkQueueStatus]. */
+    private var lastStartId = 0
+    private var isDestroyed = false
 
     // Speed tracking
     private var lastSpeedCheckTime = System.currentTimeMillis()
@@ -76,6 +83,7 @@ class FlaxDownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         when (intent?.action) {
             ACTION_CANCEL_ALL -> {
                 stopDownloads()
@@ -153,14 +161,20 @@ class FlaxDownloadService : Service() {
                     } catch (_: Exception) {
                     } finally {
                         activeWorkerCount.decrementAndGet()
-                        checkQueueStatus()
+                        mainHandler.post { checkQueueStatus() }
                     }
                 }
             }
         }
     }
 
+    /**
+     * Ends the run once nothing is left to download. Main thread only, where
+     * new batches are queued too: on a worker thread this could stop the
+     * service while a batch was being added, which left it with no worker.
+     */
     private fun checkQueueStatus() {
+        if (isDestroyed) return
         if (!FlaxDownloadManager.pendingQueue.isEmpty()) {
             ensureWorkersRunning()
             return
@@ -174,7 +188,9 @@ class FlaxDownloadService : Service() {
         }
         notificationManager.cancel(NOTIFICATION_ID)
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // Not stopSelf(): a batch may have asked for a start that has not been
+        // delivered yet, and that would destroy the service under it.
+        stopSelfResult(lastStartId)
     }
 
     private fun downloadSingleTask(task: DownloadTask) {
@@ -325,6 +341,7 @@ class FlaxDownloadService : Service() {
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_ROUTE, "/downloads")
         }
         val pendingOpenIntent = PendingIntent.getActivity(
             this,
@@ -402,6 +419,7 @@ class FlaxDownloadService : Service() {
     }
 
     override fun onDestroy() {
+        isDestroyed = true
         isDownloading.set(false)
         notificationManager.cancel(NOTIFICATION_ID)
         releaseLocks()
