@@ -1365,6 +1365,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 download running} other{{count} downloads running}}'**
   String activeDownloadCount(int count);
+
+  /// Title of the dialog shown before a download that would leave the device over 90% full
+  ///
+  /// In en, this message translates to:
+  /// **'Storage almost full'**
+  String get downloadTightTitle;
+
+  /// Body of that dialog. size is like "1.2 GB"; percent is how full storage would be
+  ///
+  /// In en, this message translates to:
+  /// **'This download needs {size} and would leave your storage {percent}% full.'**
+  String downloadTightBody(String size, int percent);
+
+  /// Button in that dialog that starts the download
+  ///
+  /// In en, this message translates to:
+  /// **'Download anyway'**
+  String get downloadAnyway;
+
+  /// Title of the dialog shown when a download does not fit on the device
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough storage'**
+  String get downloadTooBigTitle;
+
+  /// Body of that dialog. Both values are sizes like "1.2 GB"
+  ///
+  /// In en, this message translates to:
+  /// **'This download needs {size}, and flax can use {usable}. Free up some space and try again.'**
+  String downloadTooBigBody(String size, String usable);
+
+  /// Setting: size limit of music cached automatically while streaming
+  ///
+  /// In en, this message translates to:
+  /// **'Streamed Music Limit'**
+  String get streamedMusicLimit;
+
+  /// Explains that setting, under its title and in its dialog
+  ///
+  /// In en, this message translates to:
+  /// **'How much auto-cached music to keep. The longest unplayed is removed first. Your downloads are never removed.'**
+  String get streamedMusicLimitDescription;
+
+  /// Downloads screen: how much music is stored, like "4.5 GB of music"
+  ///
+  /// In en, this message translates to:
+  /// **'{size} of music'**
+  String musicStored(String size);
+
+  /// Downloads screen: how much music is stored, and how full the device is
+  ///
+  /// In en, this message translates to:
+  /// **'{size} of music · storage {percent}% full'**
+  String musicStoredDeviceFull(String size, int percent);
 }
 
 class _AppLocalizationsDelegate

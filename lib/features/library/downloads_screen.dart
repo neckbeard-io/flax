@@ -11,7 +11,9 @@ import 'package:flax/domain/enums.dart';
 import 'package:flax/domain/models/models.dart';
 import 'package:flax/features/library/albums_screen.dart';
 import 'package:flax/features/player/player_provider.dart';
+import 'package:flax/l10n/app_localizations.dart';
 import 'package:flax/services/cache/audio_cache_service.dart';
+import 'package:flax/services/cache/storage_manager.dart';
 import 'package:flax/services/platform/native_downloader.dart';
 import 'package:flax/shared/widgets/alphabet_scroller.dart';
 import 'package:flax/shared/widgets/cover_art_image.dart';
@@ -152,17 +154,14 @@ class _StorageSummaryCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final config = ref.watch(audioCacheConfigProvider);
+    final l10n = AppLocalizations.of(context);
     final summaryAsync = ref.watch(audioCacheSummaryProvider(serverId));
 
     return summaryAsync.when(
       data: (summary) {
-        final usedMb = summary.audioBytes / (1024 * 1024);
-        final limitMb = config.rollingCacheLimitMb;
-        final progress = limitMb > 0 ? (usedMb / limitMb).clamp(0.0, 1.0) : 0.0;
-        final usedStr = usedMb > 1024
-            ? '${(usedMb / 1024).toStringAsFixed(1)} GB'
-            : '${usedMb.toStringAsFixed(0)} MB';
+        final used = formatBytes(summary.audioBytes);
+        final disk = summary.disk;
+        final full = disk == null ? null : 1 - disk.freeFraction;
 
         return Container(
           margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -187,13 +186,22 @@ class _StorageSummaryCard extends ConsumerWidget {
                     color: theme.colorScheme.primary,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'Audio Storage · $usedStr used (${config.limitDisplayString} quota)',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+                  Expanded(
+                    child: Text(
+                      full == null
+                          ? l10n?.musicStored(used) ?? '$used of music'
+                          : l10n?.musicStoredDeviceFull(
+                                  used,
+                                  (full * 100).round(),
+                                ) ??
+                                '$used of music · storage '
+                                    '${(full * 100).round()}% full',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   InkWell(
                     borderRadius: BorderRadius.circular(4),
                     onTap: () => context.push('/settings/metadata-cache'),
@@ -213,15 +221,20 @@ class _StorageSummaryCard extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 6,
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
+              if (full != null) ...[
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: full,
+                    minHeight: 6,
+                    color: full > DownloadSpace.askAboveFraction
+                        ? theme.colorScheme.error
+                        : null,
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         );

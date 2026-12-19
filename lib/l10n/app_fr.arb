@@ -209,5 +209,14 @@
   "queueTimeLeft": "Reste {duration}",
   "queueShowPlaying": "Afficher le morceau en cours",
   "viewDownloads": "Voir les téléchargements",
-  "activeDownloadCount": "{count, plural, =1{1 téléchargement en cours} other{{count} téléchargements en cours}}"
+  "activeDownloadCount": "{count, plural, =1{1 téléchargement en cours} other{{count} téléchargements en cours}}",
+  "downloadTightTitle": "Stockage presque plein",
+  "downloadTightBody": "Ce téléchargement nécessite {size} et remplirait votre stockage à {percent} %.",
+  "downloadAnyway": "Télécharger quand même",
+  "downloadTooBigTitle": "Stockage insuffisant",
+  "downloadTooBigBody": "Ce téléchargement nécessite {size} et flax peut utiliser {usable}. Libérez de l’espace et réessayez.",
+  "streamedMusicLimit": "Limite de la musique en streaming",
+  "streamedMusicLimitDescription": "Quantité de musique mise en cache automatiquement à conserver. Les morceaux non écoutés depuis le plus longtemps sont supprimés en premier. Vos téléchargements ne sont jamais supprimés.",
+  "musicStored": "{size} de musique",
+  "musicStoredDeviceFull": "{size} de musique · stockage plein à {percent} %"
 }

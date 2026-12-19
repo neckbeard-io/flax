@@ -10,6 +10,7 @@ import 'package:flax/features/player/player_provider.dart';
 import 'package:flax/features/settings/playback_settings.dart';
 import 'package:flax/services/cache/audio_cache_service.dart';
 import 'package:flax/shared/widgets/caching_snack_bar.dart';
+import 'package:flax/shared/widgets/confirm_download.dart';
 import 'package:flax/shared/widgets/cover_art_image.dart';
 import 'package:flax/shared/widgets/favorite_button.dart';
 import 'package:flax/shared/widgets/genre_chips.dart';
@@ -265,7 +266,9 @@ class _AlbumActions extends ConsumerWidget {
             color: theme.colorScheme.primary,
             tooltip: 'Complete album caching',
             onTap: () {
-              ref.read(audioCacheServiceProvider).cacheAlbum(album.id);
+              ref
+                  .read(audioCacheServiceProvider)
+                  .cacheAlbum(album.id, confirm: confirmDownload(context));
               showCachingSnackBar(
                 context,
                 message: 'Caching "${album.name}"...',
@@ -293,7 +296,9 @@ class _AlbumActions extends ConsumerWidget {
             color: theme.colorScheme.onSurfaceVariant,
             tooltip: 'Cache album offline',
             onTap: () {
-              ref.read(audioCacheServiceProvider).cacheAlbum(album.id);
+              ref
+                  .read(audioCacheServiceProvider)
+                  .cacheAlbum(album.id, confirm: confirmDownload(context));
               showCachingSnackBar(
                 context,
                 message: 'Caching "${album.name}"...',

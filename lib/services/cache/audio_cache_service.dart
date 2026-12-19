@@ -47,8 +47,14 @@ class OrphanCleanupResult {
   }
 }
 
+/// Asks whether a download that would nearly fill the device should go ahead,
+/// or says that it does not fit; see [DownloadSpace.fits].
+typedef ConfirmDownload = Future<bool> Function(DownloadSpace space);
+
 /// Configuration for the audio cache and offline storage.
 class AudioCacheConfig {
+  /// The most that auto-cached streamed music may take up, 0 for no limit.
+  /// Downloads someone asked for are not counted and never removed for it.
   final int rollingCacheLimitMb;
   final bool autoCacheStreamed;
   final bool offlineOnlyMode;
@@ -352,6 +358,7 @@ class AudioCacheService {
       }
 
       for (final serverId in serverIds) {
+        await _dropKeptAutoCaches(serverId);
         final downloadedSongs = await dao.getDownloadedSongs(serverId);
         for (final song in downloadedSongs) {
           final currentPath = song.localPath;
@@ -504,6 +511,13 @@ class AudioCacheService {
     return dir;
   }
 
+  /// Downloads a track someone asked to keep.
+  Future<void> downloadSong(Song song, {ConfirmDownload? confirm}) async {
+    await _keepAutoCached([song]);
+    if (!await _hasRoomFor([song], confirm)) return;
+    await cacheSong(song, isPinned: true);
+  }
+
   /// Downloads and caches a single song's audio file and cascades metadata/lyrics.
   Future<String?> cacheSong(
     Song song, {
@@ -540,11 +554,8 @@ class AudioCacheService {
       base.path,
       additionalBytes: estimatedBytes,
     )) {
-      // Free space is tight — aggressively evict oldest tracks to make room
-      await _enforceUnifiedCacheLimit(
-        serverId,
-        targetBytesToFree: estimatedBytes,
-      );
+      // Free space is tight: auto-cached tracks make way.
+      await _trimAutoCache(serverId, targetBytesToFree: estimatedBytes);
     }
 
     if (!StorageManager.isDiskSpaceSafe(
@@ -555,6 +566,14 @@ class AudioCacheService {
         'AudioCache',
         'Storage space is critically low. Aborting download for song ${song.id}',
       );
+      if (isPinned) {
+        await dao.updateSongDownload(
+          serverId,
+          song.id,
+          localPath: null,
+          state: DownloadState.error,
+        );
+      }
       return null;
     }
 
@@ -699,10 +718,11 @@ class AudioCacheService {
         song: song,
       ).ignore();
 
-      if (isStandAloneTask) {
-        // Enforce unified audio cache limit across all cached tracks (LRU)
-        _enforceUnifiedCacheLimit(serverId).ignore();
+      // Auto-caching is what grows the rolling cache, and it never used to
+      // check the limit itself.
+      if (!isPinned) _trimAutoCache(serverId).ignore();
 
+      if (isStandAloneTask) {
         handle?.progress(items: 1);
         handle?.complete();
       }
@@ -1116,7 +1136,11 @@ class AudioCacheService {
   }
 
   /// Caches all songs in an album.
-  Future<void> cacheAlbum(String albumId, {bool isPinned = true}) async {
+  Future<void> cacheAlbum(
+    String albumId, {
+    bool isPinned = true,
+    ConfirmDownload? confirm,
+  }) async {
     final repo = _ref.read(libraryRepositoryProvider);
     if (repo == null) return;
     final dao = _ref.read(libraryDaoProvider);
@@ -1124,6 +1148,10 @@ class AudioCacheService {
     var album = await repo.watchAlbum(albumId).first;
     final songs = await _albumTrackList(repo, albumId, album?.songCount ?? 0);
     if (songs.isEmpty) return;
+    if (isPinned) {
+      await _keepAutoCached(songs);
+      if (!await _hasRoomFor(songs, confirm)) return;
+    }
 
     album ??= await repo.watchAlbum(albumId).first;
     if (album?.artistId != null) {
@@ -1150,13 +1178,22 @@ class AudioCacheService {
   ///
   /// [label] is what the activity indicator shows. The caller passes it because
   /// only a widget can translate it.
-  Future<void> cachePlaylist(String playlistId, {required String label}) async {
+  Future<void> cachePlaylist(
+    String playlistId, {
+    required String label,
+    ConfirmDownload? confirm,
+  }) async {
     final repo = _ref.read(libraryRepositoryProvider);
     if (repo == null) return;
 
     await repo.refreshPlaylist(playlistId);
-    final songs = await repo.watchPlaylistSongs(playlistId).first;
+    final songs = {
+      for (final song in await repo.watchPlaylistSongs(playlistId).first)
+        song.id: song,
+    }.values.toList();
     if (songs.isEmpty) return;
+    await _keepAutoCached(songs);
+    if (!await _hasRoomFor(songs, confirm)) return;
 
     final coverArtId = (await repo.watchPlaylist(playlistId).first)?.coverArtId;
     final client = _ref.read(subsonicClientProvider);
@@ -1164,11 +1201,7 @@ class AudioCacheService {
       _storeCoverForOffline(client, coverArtId).ignore();
     }
 
-    await _downloadSongs(
-      {for (final song in songs) song.id: song}.values.toList(),
-      label: label,
-      isPinned: true,
-    );
+    await _downloadSongs(songs, label: label, isPinned: true);
   }
 
   /// Downloads [songs], which must not be empty, as one task. Shared by
@@ -1284,13 +1317,17 @@ class AudioCacheService {
         state: DownloadState.none,
       );
     } else {
-      _enforceUnifiedCacheLimit(songs.first.serverId).ignore();
+      _trimAutoCache(songs.first.serverId).ignore();
       handle?.complete();
     }
   }
 
   /// Caches all albums and songs for an artist.
-  Future<void> cacheArtist(String artistId, {bool isPinned = true}) async {
+  Future<void> cacheArtist(
+    String artistId, {
+    bool isPinned = true,
+    ConfirmDownload? confirm,
+  }) async {
     final repo = _ref.read(libraryRepositoryProvider);
     if (repo == null) return;
 
@@ -1306,6 +1343,10 @@ class AudioCacheService {
       allSongs.addAll(await _albumTrackList(repo, album.id, album.songCount));
     }
     if (allSongs.isEmpty) return;
+    if (isPinned) {
+      await _keepAutoCached(allSongs);
+      if (!await _hasRoomFor(allSongs, confirm)) return;
+    }
 
     final artist = await repo.watchArtist(artistId).first;
     final dao = _ref.read(libraryDaoProvider);
@@ -1429,7 +1470,7 @@ class AudioCacheService {
         state: DownloadState.none,
       );
     } else {
-      _enforceUnifiedCacheLimit(allSongs.first.serverId).ignore();
+      _trimAutoCache(allSongs.first.serverId).ignore();
       handle?.complete();
     }
   }
@@ -1541,7 +1582,7 @@ class AudioCacheService {
     void checkBatchDone() {
       if (completer.isCompleted) return;
       if (completedSongIds.length + failedSongIds.length >= songIds.length) {
-        _enforceUnifiedCacheLimit(serverId).ignore();
+        _trimAutoCache(serverId).ignore();
         if (completedSongIds.isNotEmpty || failedSongIds.isEmpty) {
           handle?.complete();
         } else {
@@ -1859,6 +1900,14 @@ class AudioCacheService {
         } catch (_) {}
       }
     }
+    // A download kept from the auto-cache can still have its original, which
+    // would bring the track straight back.
+    final original = findCachedSongPathSync(server.id, songId, song?.suffix);
+    if (original != null) {
+      try {
+        File(original).deleteSync();
+      } catch (_) {}
+    }
 
     final lyricsDir = await _getLyricsDir(server.id);
     final lrcFile = File(p.join(lyricsDir.path, '$songId.lrc'));
@@ -2105,91 +2154,202 @@ class AudioCacheService {
     return total;
   }
 
-  /// Enforces unified LRU cache quota and low-disk safety across all cached tracks.
-  Future<void> _enforceUnifiedCacheLimit(
+  /// Deletes auto-cached tracks, the longest unplayed first, until they are
+  /// within the size limit, [targetBytesToFree] has been freed and the device
+  /// keeps its reserve of free space.
+  ///
+  /// Only ever the rolling cache. What someone chose to download is theirs to
+  /// remove: the limit used to cover both, and caching an album past it quietly
+  /// deleted the oldest downloads one track at a time.
+  Future<void> _trimAutoCache(
     String serverId, {
     int targetBytesToFree = 0,
   }) async {
-    final config = _ref.read(audioCacheConfigProvider);
-    final maxBytes = config.rollingCacheLimitMb > 0
-        ? config.rollingCacheLimitMb * 1024 * 1024
-        : 0;
+    final limitMb = _ref.read(audioCacheConfigProvider).rollingCacheLimitMb;
+    final maxBytes = limitMb > 0 ? limitMb * 1024 * 1024 : 0;
 
     final base = await _getBaseDir();
     final rollingDir = Directory(
       p.join(base.path, 'music', 'rolling', serverId),
     );
-    final offlineDir = Directory(
-      p.join(base.path, 'music', 'offline', serverId),
-    );
+    if (!rollingDir.existsSync()) return;
 
-    final rollingFiles = <File>[];
-    if (rollingDir.existsSync()) {
-      for (final entity in rollingDir.listSync()) {
-        if (entity is File && !entity.path.endsWith('.tmp')) {
-          rollingFiles.add(entity);
-        }
-      }
+    final tracks = <({File file, DateTime playedAt, int size})>[];
+    for (final entity in rollingDir.listSync()) {
+      if (entity is! File || entity.path.endsWith('.tmp')) continue;
+      final stat = entity.statSync();
+      tracks.add((file: entity, playedAt: stat.modified, size: stat.size));
     }
+    tracks.sort((a, b) => a.playedAt.compareTo(b.playedAt));
 
-    final offlineFiles = <File>[];
-    if (offlineDir.existsSync()) {
-      for (final entity in offlineDir.listSync()) {
-        if (entity is File && !entity.path.endsWith('.tmp')) {
-          offlineFiles.add(entity);
-        }
-      }
-    }
-
-    // Sort rolling first, then offline; each ordered oldest lastModified first (LRU)
-    rollingFiles.sort(
-      (a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()),
-    );
-    offlineFiles.sort(
-      (a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()),
-    );
-
-    // Unified eviction queue: unpinned auto-cache first, then oldest pinned tracks
-    final evictionQueue = [...rollingFiles, ...offlineFiles];
-
-    var currentTotalBytes =
-        _calculateDirSize(rollingDir) + _calculateDirSize(offlineDir);
-    var freedBytes = 0;
-
-    for (final file in evictionQueue) {
-      final isOverQuota = maxBytes > 0 && currentTotalBytes > maxBytes;
-      final needsMoreDiskSpace =
-          targetBytesToFree > 0 && freedBytes < targetBytesToFree;
-      final isDiskUnsafe = !StorageManager.isDiskSpaceSafe(base.path);
-
-      if (!isOverQuota && !needsMoreDiskSpace && !isDiskUnsafe) {
+    var total = tracks.fold<int>(0, (sum, t) => sum + t.size);
+    var freed = 0;
+    for (final track in tracks) {
+      final overLimit = maxBytes > 0 && total > maxBytes;
+      if (!overLimit &&
+          freed >= targetBytesToFree &&
+          StorageManager.isDiskSpaceSafe(base.path)) {
         break;
       }
 
-      final size = file.lengthSync();
-      final songId = p.basenameWithoutExtension(file.path);
+      final songId = p.basenameWithoutExtension(track.file.path);
       try {
-        file.deleteSync();
-        currentTotalBytes -= size;
-        freedBytes += size;
+        track.file.deleteSync();
+      } catch (_) {
+        continue;
+      }
+      total -= track.size;
+      freed += track.size;
 
-        // Clean up associated lyrics if present
+      // Downloaded since it was auto-cached: the download stays.
+      final download = findCachedSongPathSync(serverId, songId);
+      if (download == null) {
         final lyricsDir = await _getLyricsDir(serverId);
         final lrcFile = File(p.join(lyricsDir.path, '$songId.lrc'));
-        if (lrcFile.existsSync()) {
-          try {
-            lrcFile.deleteSync();
-          } catch (_) {}
-        }
+        try {
+          if (lrcFile.existsSync()) lrcFile.deleteSync();
+        } catch (_) {}
+      }
+      await _ref
+          .read(libraryDaoProvider)
+          .updateSongDownload(
+            serverId,
+            songId,
+            localPath: download,
+            state: download == null
+                ? DownloadState.none
+                : DownloadState.complete,
+          );
+    }
+  }
 
-        _ref
-            .read(libraryDaoProvider)
-            .updateSongDownload(
-              serverId,
-              songId,
-              localPath: null,
-              state: DownloadState.none,
-            );
+  /// Free and total space where [path] is. Replaced in tests.
+  @visibleForTesting
+  static DiskSpaceInfo? Function(String path) diskSpaceOf =
+      StorageManager.getDiskSpace;
+
+  /// Space on the volume the cache is on, or null when it cannot be read.
+  Future<DiskSpaceInfo?> getDiskSpace() async =>
+      diskSpaceOf((await _getBaseDir()).path);
+
+  /// How full someone has already agreed to let the device get.
+  double _acceptedFraction = 0;
+
+  /// Whether [songs] may be downloaded: they have to fit, and [confirm] is
+  /// asked when they would leave the device nearly full.
+  Future<bool> _hasRoomFor(List<Song> songs, ConfirmDownload? confirm) async {
+    final missing = songs
+        .where((s) => s.downloadState != DownloadState.complete)
+        .toList();
+    if (missing.isEmpty) return true;
+    final serverId = missing.first.serverId;
+    final server = _ref.read(activeServerProvider);
+    final quality = server == null
+        ? const TranscodeParameters.original()
+        : TranscodingService.resolveDownloadParameters(server: server);
+
+    final ids = {for (final song in missing) song.id};
+    final waiting = await _ref
+        .read(libraryDaoProvider)
+        .watchActiveDownloadSongs(serverId)
+        .first;
+
+    Future<DownloadSpace?> measure() async {
+      final disk = await getDiskSpace();
+      if (disk == null) return null;
+      return DownloadSpace(
+        neededBytes: missing.fold(0, (sum, s) => sum + _sizeOf(s, quality)),
+        waitingBytes: waiting
+            .where((s) => !ids.contains(s.id))
+            .fold(0, (sum, s) => sum + _sizeOf(s, quality)),
+        disk: disk,
+      );
+    }
+
+    DownloadSpace? space;
+    try {
+      space = await measure();
+      // Music that was merely streamed gives way to music asked for, when
+      // that is enough to make it fit.
+      if (space != null &&
+          !space.fits &&
+          await getRollingCacheBytes() >= space.shortfallBytes) {
+        await _trimAutoCache(serverId, targetBytesToFree: space.shortfallBytes);
+        space = await measure();
+      }
+    } catch (e) {
+      AppLogger.w('AudioCache', 'Could not check free space: $e');
+    }
+    // Unknown is not full: let the download try.
+    if (space == null) return true;
+
+    // Having agreed once, don't ask again for every track of the same size.
+    final agreed = space.usedFractionAfter <= _acceptedFraction + 0.01;
+    if (space.fits && (!space.isTight || agreed)) return true;
+
+    AppLogger.i(
+      'AudioCache',
+      'Download of ${space.neededBytes} bytes would leave storage '
+          '${(space.usedFractionAfter * 100).toStringAsFixed(1)}% full'
+          '${space.fits ? '' : ', and does not fit'}',
+    );
+    final confirmed = await confirm?.call(space) ?? space.fits;
+    if (!confirmed || !space.fits) return false;
+    _acceptedFraction = space.usedFractionAfter;
+    return true;
+  }
+
+  /// What [song] takes up once downloaded at [quality].
+  static int _sizeOf(Song song, TranscodeParameters quality) {
+    final original = song.size ?? 10 * 1024 * 1024;
+    final bitRate = quality.maxBitRate;
+    if (bitRate == null || song.duration <= 0) return original;
+    final transcoded = bitRate * 1000 ~/ 8 * song.duration;
+    return transcoded < original ? transcoded : original;
+  }
+
+  /// Moves any of [songs] that were auto-cached in among the downloads, now
+  /// that someone has asked to keep them.
+  ///
+  /// Copied, with the original left for [_dropKeptAutoCaches] at the next
+  /// launch: the player may have the original queued up.
+  Future<void> _keepAutoCached(List<Song> songs) async {
+    final dao = _ref.read(libraryDaoProvider);
+    for (final song in songs) {
+      final path = song.localPath;
+      if (song.downloadState != DownloadState.complete || path == null) {
+        continue;
+      }
+      final rolling = await _getMusicDir(song.serverId, isPinned: false);
+      if (!p.isWithin(rolling.path, path)) continue;
+      try {
+        final offline = await _getMusicDir(song.serverId, isPinned: true);
+        final kept = p.join(offline.path, p.basename(path));
+        final partial = await File(path).copy('$kept.tmp');
+        await partial.rename(kept);
+        await dao.updateSongDownload(
+          song.serverId,
+          song.id,
+          localPath: kept,
+          state: DownloadState.complete,
+        );
+      } catch (e) {
+        AppLogger.w('AudioCache', 'Could not keep ${song.id}: $e');
+      }
+    }
+  }
+
+  /// Deletes auto-cached files that [_keepAutoCached] copied.
+  Future<void> _dropKeptAutoCaches(String serverId) async {
+    final rolling = await _getMusicDir(serverId, isPinned: false);
+    final offline = await _getMusicDir(serverId, isPinned: true);
+    for (final entity in rolling.listSync()) {
+      if (entity is! File) continue;
+      final kept = File(p.join(offline.path, p.basename(entity.path)));
+      try {
+        if (kept.existsSync() && kept.lengthSync() == entity.lengthSync()) {
+          entity.deleteSync();
+        }
       } catch (_) {}
     }
   }
@@ -2256,7 +2416,14 @@ class AudioCacheSummary {
   final int cachedSongCount;
   final int audioBytes;
 
-  const AudioCacheSummary({this.cachedSongCount = 0, this.audioBytes = 0});
+  /// The volume the audio is on, or null when it cannot be read.
+  final DiskSpaceInfo? disk;
+
+  const AudioCacheSummary({
+    this.cachedSongCount = 0,
+    this.audioBytes = 0,
+    this.disk,
+  });
 }
 
 final audioCacheSummaryProvider =
@@ -2268,5 +2435,6 @@ final audioCacheSummaryProvider =
       return AudioCacheSummary(
         cachedSongCount: songs.length,
         audioBytes: bytes,
+        disk: await service.getDiskSpace(),
       );
     });

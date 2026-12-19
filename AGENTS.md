@@ -150,8 +150,12 @@ translate them, but text added to one of them is translated as above.
 
 Downloading a track, album or artist caches its whole metadata chain — album
 and artist records, biography, lyrics and cover art — so nothing about a
-downloaded item needs the server. Two rules keep that true:
+downloaded item needs the server. These rules keep that true:
 
+- **Nothing but the user removes a download.** The size limit covers the rolling
+  cache of streamed tracks only (`AudioCacheService._trimAutoCache`). Room for a
+  download is checked before it starts: pass `confirmDownload(context)` from
+  every control that starts one.
 - **Covers are stored and found by name, never by request URL.** Use
   `coverCacheKey(id, size)` from `lib/shared/widgets/cover_art_cache.dart`.
   A request URL carries a fresh auth salt, so art filed under one can never be
@@ -373,7 +377,7 @@ Settings are organized by functional domain to prevent the root settings screen 
    - Wi-Fi and Cellular bitrates, server-side transcoding codec (OPUS / AAC / MP3).
 5. **Storage & Caching**: Local disk management, offline downloads, and library precaching (`/settings/metadata-cache`):
    - Status overview breakdown (Audio tracks, covers, bios).
-   - Audio caching: Auto-cache streamed music, rolling cache quota, audio download workers.
+   - Audio caching: Auto-cache streamed music, streamed music limit, audio download workers.
    - Metadata sync: Cover and artist photo quality tiers, bio sync, metadata sync workers, incremental library sync.
    - Maintenance: Clear audio cache, clear metadata & artwork cache.
 6. **About & System**: Build numbers, updates, changelog, and license info.

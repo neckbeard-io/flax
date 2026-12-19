@@ -713,4 +713,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String activeDownloadCount(int count) {
     return '$count 项下载正在进行';
   }
+
+  @override
+  String get downloadTightTitle => '存储空间即将用尽';
+
+  @override
+  String downloadTightBody(String size, int percent) {
+    return '此下载需要 $size，完成后您的存储空间将使用 $percent%。';
+  }
+
+  @override
+  String get downloadAnyway => '仍然下载';
+
+  @override
+  String get downloadTooBigTitle => '存储空间不足';
+
+  @override
+  String downloadTooBigBody(String size, String usable) {
+    return '此下载需要 $size，而 flax 可用空间为 $usable。请释放一些空间后重试。';
+  }
+
+  @override
+  String get streamedMusicLimit => '流媒体音乐上限';
+
+  @override
+  String get streamedMusicLimitDescription =>
+      '自动缓存的音乐最多保留多少。最久未播放的会最先移除。您下载的音乐绝不会被移除。';
+
+  @override
+  String musicStored(String size) {
+    return '$size 音乐';
+  }
+
+  @override
+  String musicStoredDeviceFull(String size, int percent) {
+    return '$size 音乐 · 存储空间已用 $percent%';
+  }
 }

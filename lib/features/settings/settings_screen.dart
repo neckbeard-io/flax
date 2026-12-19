@@ -402,7 +402,8 @@ class SettingsScreen extends ConsumerWidget {
                   activeServer != null
                       ? '$cachedStr'
                             'Covers (${activeServer.metadataCacheConfig.albumArtQuality.label}) · '
-                            'Limit: ${audioConfig.limitDisplayString}'
+                            '${l10n?.streamedMusicLimit ?? 'Streamed Music Limit'}: '
+                            '${audioConfig.limitDisplayString}'
                       : 'No server',
                 ),
                 trailing: const Icon(Icons.chevron_right),

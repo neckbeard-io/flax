@@ -12,11 +12,14 @@ Releases before v0.1.8 predate this file. Their notes are on the
 
 ### Added
 - A progress bar above the mini player while music downloads; tap it for Downloads.
+- flax asks before a download would leave your storage over 90% full.
 
 ### Changed
 - Tapping the download notification opens Downloads.
+- The cache size limit now covers auto-cached streamed music only.
 
 ### Fixed
+- Music you downloaded is never removed to make room for something else.
 - Albums downloaded one after another all finish, instead of one cutting off the next.
 - Downloading albums from an artist's page sometimes saved only one or two tracks.
 

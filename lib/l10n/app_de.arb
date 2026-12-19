@@ -209,5 +209,14 @@
   "queueTimeLeft": "noch {duration}",
   "queueShowPlaying": "Aktuellen Titel anzeigen",
   "viewDownloads": "Downloads anzeigen",
-  "activeDownloadCount": "{count, plural, =1{1 Download läuft} other{{count} Downloads laufen}}"
+  "activeDownloadCount": "{count, plural, =1{1 Download läuft} other{{count} Downloads laufen}}",
+  "downloadTightTitle": "Speicher fast voll",
+  "downloadTightBody": "Dieser Download benötigt {size}. Ihr Speicher wäre danach zu {percent} % belegt.",
+  "downloadAnyway": "Trotzdem herunterladen",
+  "downloadTooBigTitle": "Nicht genug Speicherplatz",
+  "downloadTooBigBody": "Dieser Download benötigt {size}, flax kann {usable} nutzen. Geben Sie Speicherplatz frei und versuchen Sie es erneut.",
+  "streamedMusicLimit": "Limit für gestreamte Musik",
+  "streamedMusicLimitDescription": "Wie viel automatisch gespeicherte Musik behalten wird. Am längsten nicht gespielte Titel werden zuerst entfernt. Ihre Downloads werden nie entfernt.",
+  "musicStored": "{size} Musik",
+  "musicStoredDeviceFull": "{size} Musik · Speicher zu {percent} % belegt"
 }

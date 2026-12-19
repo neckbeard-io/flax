@@ -209,5 +209,14 @@
   "queueTimeLeft": "残り {duration}",
   "queueShowPlaying": "再生中の曲を表示",
   "viewDownloads": "ダウンロードを表示",
-  "activeDownloadCount": "{count}件のダウンロードを実行中"
+  "activeDownloadCount": "{count}件のダウンロードを実行中",
+  "downloadTightTitle": "ストレージの空きがわずかです",
+  "downloadTightBody": "このダウンロードには{size}が必要で、ストレージの使用率が{percent}%になります。",
+  "downloadAnyway": "それでもダウンロード",
+  "downloadTooBigTitle": "ストレージの空きが足りません",
+  "downloadTooBigBody": "このダウンロードには{size}が必要ですが、flaxが使えるのは{usable}です。空き容量を増やしてから、もう一度お試しください。",
+  "streamedMusicLimit": "ストリーミング曲の上限",
+  "streamedMusicLimitDescription": "自動キャッシュした曲を保存しておく容量です。長く再生していない曲から削除されます。ダウンロードした曲は削除されません。",
+  "musicStored": "音楽 {size}",
+  "musicStoredDeviceFull": "音楽 {size} · ストレージ使用率 {percent}%"
 }
