@@ -12,6 +12,7 @@ import 'package:flax/l10n/app_localizations.dart';
 import 'package:flax/services/cache/audio_cache_service.dart';
 import 'package:flax/shared/widgets/album_group_header.dart';
 import 'package:flax/shared/widgets/caching_snack_bar.dart';
+import 'package:flax/shared/widgets/confirm_download.dart';
 import 'package:flax/shared/widgets/cover_art_image.dart';
 import 'package:flax/shared/widgets/hover_effects.dart';
 import 'package:flax/shared/widgets/layout_metrics.dart';
@@ -247,7 +248,11 @@ class _CacheActions extends ConsumerWidget {
         l10n?.cachingPlaylist(playlist.name) ?? 'Caching "${playlist.name}"...';
     ref
         .read(audioCacheServiceProvider)
-        .cachePlaylist(playlist.id, label: message);
+        .cachePlaylist(
+          playlist.id,
+          label: message,
+          confirm: confirmDownload(context),
+        );
     showCachingSnackBar(context, message: message);
   }
 

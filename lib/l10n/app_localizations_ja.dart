@@ -717,4 +717,40 @@ class AppLocalizationsJa extends AppLocalizations {
   String activeDownloadCount(int count) {
     return '$count件のダウンロードを実行中';
   }
+
+  @override
+  String get downloadTightTitle => 'ストレージの空きがわずかです';
+
+  @override
+  String downloadTightBody(String size, int percent) {
+    return 'このダウンロードには$sizeが必要で、ストレージの使用率が$percent%になります。';
+  }
+
+  @override
+  String get downloadAnyway => 'それでもダウンロード';
+
+  @override
+  String get downloadTooBigTitle => 'ストレージの空きが足りません';
+
+  @override
+  String downloadTooBigBody(String size, String usable) {
+    return 'このダウンロードには$sizeが必要ですが、flaxが使えるのは$usableです。空き容量を増やしてから、もう一度お試しください。';
+  }
+
+  @override
+  String get streamedMusicLimit => 'ストリーミング曲の上限';
+
+  @override
+  String get streamedMusicLimitDescription =>
+      '自動キャッシュした曲を保存しておく容量です。長く再生していない曲から削除されます。ダウンロードした曲は削除されません。';
+
+  @override
+  String musicStored(String size) {
+    return '音楽 $size';
+  }
+
+  @override
+  String musicStoredDeviceFull(String size, int percent) {
+    return '音楽 $size · ストレージ使用率 $percent%';
+  }
 }

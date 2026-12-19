@@ -270,7 +270,13 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     enabled: () async =>
         (await _ref.read(audioCacheConfigProvider.notifier).loaded)
             .autoCacheStreamed,
-    isCached: _isSongCached,
+    // Asked once as a track starts playing, which is also when it counts as
+    // used: the auto-cache removes the longest unplayed first.
+    isCached: (song) {
+      final path = _findCachedSongPath(song);
+      if (path != null) AudioCacheService.touchCachedSongSync(path);
+      return path != null;
+    },
     cache: (song) =>
         _ref.read(audioCacheServiceProvider).cacheSong(song, isPinned: false),
   );

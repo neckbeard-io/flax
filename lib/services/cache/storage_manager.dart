@@ -28,6 +28,46 @@ class DiskSpaceInfo {
       'DiskSpaceInfo(total: $totalBytes, available: $availableBytes)';
 }
 
+/// What a download would do to the storage it goes to.
+class DownloadSpace {
+  const DownloadSpace({
+    required this.neededBytes,
+    required this.disk,
+    this.waitingBytes = 0,
+  });
+
+  /// How full a download may leave the device before flax asks first.
+  static const double askAboveFraction = 0.90;
+
+  final int neededBytes;
+
+  /// Downloads already queued, whose space is spoken for but still reads as
+  /// free.
+  final int waitingBytes;
+  final DiskSpaceInfo disk;
+
+  /// How full the device would be once everything has downloaded.
+  double get usedFractionAfter {
+    if (disk.totalBytes <= 0) return 0;
+    final used = disk.totalBytes - disk.availableBytes;
+    return (used + waitingBytes + neededBytes) / disk.totalBytes;
+  }
+
+  /// What this download may use: free space, less what is spoken for and the
+  /// reserve the device keeps.
+  int get usableBytes {
+    final usable =
+        disk.availableBytes -
+        waitingBytes -
+        StorageManager.safetyBufferFor(disk);
+    return usable > 0 ? usable : 0;
+  }
+
+  int get shortfallBytes => neededBytes - usableBytes;
+  bool get fits => shortfallBytes <= 0;
+  bool get isTight => usedFractionAfter > askAboveFraction;
+}
+
 /// Represents a detected storage volume (e.g. Internal Storage, SD Card).
 class StorageVolume {
   final String id;
@@ -156,18 +196,22 @@ class StorageManager {
     return null;
   }
 
+  /// The free space always left on a volume: [minSafetyBufferRatio] of it, up
+  /// to [minSafetyBufferBytes].
+  static int safetyBufferFor(DiskSpaceInfo info) {
+    final proportional = (info.totalBytes * minSafetyBufferRatio).round();
+    return proportional > minSafetyBufferBytes
+        ? minSafetyBufferBytes
+        : proportional;
+  }
+
   /// Checks whether writing [additionalBytes] would violate the minimum disk safety buffer.
   static bool isDiskSpaceSafe(String path, {int additionalBytes = 0}) {
     final info = getDiskSpace(path);
     if (info == null) return true; // Fail-open if unsupported
 
-    final dynamicHeadroom = (info.totalBytes * minSafetyBufferRatio).round();
-    final requiredBuffer = dynamicHeadroom > minSafetyBufferBytes
-        ? minSafetyBufferBytes
-        : dynamicHeadroom;
-
     final projectedAvailable = info.availableBytes - additionalBytes;
-    return projectedAvailable >= requiredBuffer;
+    return projectedAvailable >= safetyBufferFor(info);
   }
 
   /// Discovers all available storage volumes for caching.

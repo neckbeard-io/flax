@@ -10,6 +10,7 @@ import 'package:flax/core/tasks/task.dart';
 import 'package:flax/core/tasks/task_registry.dart';
 import 'package:flax/domain/enums.dart';
 import 'package:flax/domain/models/models.dart';
+import 'package:flax/l10n/app_localizations.dart';
 import 'package:flax/services/cache/audio_cache_service.dart';
 import 'package:flax/services/cache/storage_manager.dart';
 import 'package:flax/services/database/tables/orderings.dart';
@@ -552,6 +553,7 @@ class MetadataCachingScreen extends ConsumerWidget {
           Consumer(
             builder: (context, ref, _) {
               final audioConfig = ref.watch(audioCacheConfigProvider);
+              final l10n = AppLocalizations.of(context);
               final isMobile = Platform.isAndroid || Platform.isIOS;
 
               return Column(
@@ -570,9 +572,12 @@ class MetadataCachingScreen extends ConsumerWidget {
                     },
                   ),
                   ListTile(
-                    title: const Text('Audio Cache Size Limit'),
-                    subtitle: const Text(
-                      'Maximum storage space for all cached audio tracks (LRU eviction)',
+                    title: Text(
+                      l10n?.streamedMusicLimit ?? 'Streamed Music Limit',
+                    ),
+                    subtitle: Text(
+                      l10n?.streamedMusicLimitDescription ??
+                          'How much auto-cached music to keep. The longest unplayed is removed first. Your downloads are never removed.',
                     ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -872,15 +877,17 @@ class MetadataCachingScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) {
         final theme = Theme.of(ctx);
+        final l10n = AppLocalizations.of(ctx);
         return AlertDialog(
-          title: const Text('Audio Cache Size Limit'),
+          title: Text(l10n?.streamedMusicLimit ?? 'Streamed Music Limit'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Set the maximum storage space for cached audio tracks. When exceeded, the oldest tracks are automatically evicted (LRU).',
+                  l10n?.streamedMusicLimitDescription ??
+                      'How much auto-cached music to keep. The longest unplayed is removed first. Your downloads are never removed.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

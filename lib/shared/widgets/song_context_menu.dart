@@ -7,6 +7,7 @@ import 'package:flax/features/player/player_provider.dart';
 import 'package:flax/features/settings/playback_settings.dart';
 import 'package:flax/services/cache/audio_cache_service.dart';
 import 'package:flax/shared/widgets/caching_snack_bar.dart';
+import 'package:flax/shared/widgets/confirm_download.dart';
 
 /// Wraps a child widget with a context menu (right-click / long-press)
 /// providing song-related actions.
@@ -115,7 +116,9 @@ class SongContextMenu extends ConsumerWidget {
           context.push('/albums/${song.albumId}');
         }
       case 'cache_offline':
-        ref.read(audioCacheServiceProvider).cacheSong(song, isPinned: true);
+        ref
+            .read(audioCacheServiceProvider)
+            .downloadSong(song, confirm: confirmDownload(context));
         if (context.mounted) {
           showCachingSnackBar(
             context,

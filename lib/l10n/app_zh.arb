@@ -209,5 +209,14 @@
   "queueTimeLeft": "剩余 {duration}",
   "queueShowPlaying": "显示正在播放的曲目",
   "viewDownloads": "查看下载",
-  "activeDownloadCount": "{count} 项下载正在进行"
+  "activeDownloadCount": "{count} 项下载正在进行",
+  "downloadTightTitle": "存储空间即将用尽",
+  "downloadTightBody": "此下载需要 {size}，完成后您的存储空间将使用 {percent}%。",
+  "downloadAnyway": "仍然下载",
+  "downloadTooBigTitle": "存储空间不足",
+  "downloadTooBigBody": "此下载需要 {size}，而 flax 可用空间为 {usable}。请释放一些空间后重试。",
+  "streamedMusicLimit": "流媒体音乐上限",
+  "streamedMusicLimitDescription": "自动缓存的音乐最多保留多少。最久未播放的会最先移除。您下载的音乐绝不会被移除。",
+  "musicStored": "{size} 音乐",
+  "musicStoredDeviceFull": "{size} 音乐 · 存储空间已用 {percent}%"
 }

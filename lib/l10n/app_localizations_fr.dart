@@ -772,4 +772,40 @@ class AppLocalizationsFr extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get downloadTightTitle => 'Stockage presque plein';
+
+  @override
+  String downloadTightBody(String size, int percent) {
+    return 'Ce téléchargement nécessite $size et remplirait votre stockage à $percent %.';
+  }
+
+  @override
+  String get downloadAnyway => 'Télécharger quand même';
+
+  @override
+  String get downloadTooBigTitle => 'Stockage insuffisant';
+
+  @override
+  String downloadTooBigBody(String size, String usable) {
+    return 'Ce téléchargement nécessite $size et flax peut utiliser $usable. Libérez de l’espace et réessayez.';
+  }
+
+  @override
+  String get streamedMusicLimit => 'Limite de la musique en streaming';
+
+  @override
+  String get streamedMusicLimitDescription =>
+      'Quantité de musique mise en cache automatiquement à conserver. Les morceaux non écoutés depuis le plus longtemps sont supprimés en premier. Vos téléchargements ne sont jamais supprimés.';
+
+  @override
+  String musicStored(String size) {
+    return '$size de musique';
+  }
+
+  @override
+  String musicStoredDeviceFull(String size, int percent) {
+    return '$size de musique · stockage plein à $percent %';
+  }
 }

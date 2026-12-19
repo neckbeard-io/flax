@@ -6,6 +6,7 @@ import 'package:flax/domain/repositories/library_repository.dart';
 import 'package:flax/features/library/album_sort.dart';
 import 'package:flax/services/cache/audio_cache_service.dart';
 import 'package:flax/shared/widgets/caching_snack_bar.dart';
+import 'package:flax/shared/widgets/confirm_download.dart';
 import 'package:flax/shared/widgets/country_chip.dart';
 import 'package:flax/shared/widgets/favorite_button.dart';
 import 'package:flax/shared/widgets/hover_effects.dart';
@@ -183,7 +184,9 @@ class ArtistRatingRow extends ConsumerWidget {
             color: theme.colorScheme.primary,
             tooltip: 'Complete caching all albums',
             onTap: () {
-              ref.read(audioCacheServiceProvider).cacheArtist(artist.id);
+              ref
+                  .read(audioCacheServiceProvider)
+                  .cacheArtist(artist.id, confirm: confirmDownload(context));
               showCachingSnackBar(
                 context,
                 message: 'Caching all albums for "${artist.name}"...',
@@ -211,7 +214,9 @@ class ArtistRatingRow extends ConsumerWidget {
             color: theme.colorScheme.onSurfaceVariant,
             tooltip: 'Cache artist offline',
             onTap: () {
-              ref.read(audioCacheServiceProvider).cacheArtist(artist.id);
+              ref
+                  .read(audioCacheServiceProvider)
+                  .cacheArtist(artist.id, confirm: confirmDownload(context));
               showCachingSnackBar(
                 context,
                 message: 'Caching all albums for "${artist.name}"...',

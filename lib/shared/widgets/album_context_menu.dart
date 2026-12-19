@@ -7,6 +7,7 @@ import 'package:flax/features/player/player_provider.dart';
 import 'package:flax/features/settings/playback_settings.dart';
 import 'package:flax/services/cache/audio_cache_service.dart';
 import 'package:flax/shared/widgets/caching_snack_bar.dart';
+import 'package:flax/shared/widgets/confirm_download.dart';
 
 /// Wraps a child widget with a context menu (right-click / long-press)
 /// providing album-related actions.
@@ -118,7 +119,9 @@ class AlbumContextMenu extends ConsumerWidget {
       case 'add_to_queue':
         await _loadAndPlay(ref, replace: false);
       case 'cache_offline':
-        ref.read(audioCacheServiceProvider).cacheAlbum(album.id);
+        ref
+            .read(audioCacheServiceProvider)
+            .cacheAlbum(album.id, confirm: confirmDownload(context));
         if (context.mounted) {
           showCachingSnackBar(context, message: 'Caching "${album.name}"...');
         }

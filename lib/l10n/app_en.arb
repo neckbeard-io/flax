@@ -990,5 +990,70 @@
         "type": "int"
       }
     }
+  },
+  "downloadTightTitle": "Storage almost full",
+  "@downloadTightTitle": {
+    "description": "Title of the dialog shown before a download that would leave the device over 90% full"
+  },
+  "downloadTightBody": "This download needs {size} and would leave your storage {percent}% full.",
+  "@downloadTightBody": {
+    "description": "Body of that dialog. size is like \"1.2 GB\"; percent is how full storage would be",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadAnyway": "Download anyway",
+  "@downloadAnyway": {
+    "description": "Button in that dialog that starts the download"
+  },
+  "downloadTooBigTitle": "Not enough storage",
+  "@downloadTooBigTitle": {
+    "description": "Title of the dialog shown when a download does not fit on the device"
+  },
+  "downloadTooBigBody": "This download needs {size}, and flax can use {usable}. Free up some space and try again.",
+  "@downloadTooBigBody": {
+    "description": "Body of that dialog. Both values are sizes like \"1.2 GB\"",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "usable": {
+        "type": "String"
+      }
+    }
+  },
+  "streamedMusicLimit": "Streamed Music Limit",
+  "@streamedMusicLimit": {
+    "description": "Setting: size limit of music cached automatically while streaming"
+  },
+  "streamedMusicLimitDescription": "How much auto-cached music to keep. The longest unplayed is removed first. Your downloads are never removed.",
+  "@streamedMusicLimitDescription": {
+    "description": "Explains that setting, under its title and in its dialog"
+  },
+  "musicStored": "{size} of music",
+  "@musicStored": {
+    "description": "Downloads screen: how much music is stored, like \"4.5 GB of music\"",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "musicStoredDeviceFull": "{size} of music · storage {percent}% full",
+  "@musicStoredDeviceFull": {
+    "description": "Downloads screen: how much music is stored, and how full the device is",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
   }
 }

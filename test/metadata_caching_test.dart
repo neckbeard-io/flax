@@ -151,17 +151,17 @@ void main() {
       expect(find.text('Caching'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.text('Audio Cache Size Limit'),
+        find.text('Streamed Music Limit'),
         500,
         scrollable: find.byType(Scrollable),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Audio Cache Size Limit'), findsOneWidget);
+      expect(find.text('Streamed Music Limit'), findsOneWidget);
       expect(find.text('5 GB'), findsOneWidget);
 
       // Open cache limit dialog
-      await tester.tap(find.text('Audio Cache Size Limit'));
+      await tester.tap(find.text('Streamed Music Limit'));
       await tester.pumpAndSettle();
 
       expect(find.text('Quick Presets:'), findsOneWidget);
