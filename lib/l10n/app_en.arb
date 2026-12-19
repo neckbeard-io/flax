@@ -977,5 +977,18 @@
   "queueShowPlaying": "Show the playing track",
   "@queueShowPlaying": {
     "description": "Button over the play queue, shown when the playing track is scrolled out of view; scrolls back to it"
+  },
+  "viewDownloads": "View downloads",
+  "@viewDownloads": {
+    "description": "Tooltip on the phone's bar that shows download progress above the mini player; tapping it opens Downloads"
+  },
+  "activeDownloadCount": "{count, plural, =1{1 download running} other{{count} downloads running}}",
+  "@activeDownloadCount": {
+    "description": "Phone's download progress bar: its title when several downloads run at once",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

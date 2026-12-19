@@ -1459,6 +1459,14 @@ class AudioCacheService {
       handle?.complete();
       return;
     }
+    // Only these are fetched and counted. Against the whole album, finishing a
+    // partly cached one ended at 14 of 15.
+    handle?.enumerated(
+      items: uncompleted.length,
+      bytes: uncompleted.every((s) => (s.size ?? 0) > 0)
+          ? uncompleted.fold<int>(0, (sum, s) => sum + s.size!)
+          : null,
+    );
 
     if (isPinned) {
       await dao.updateSongsDownloadState(
@@ -1511,6 +1519,8 @@ class AudioCacheService {
 
     final completer = Completer<void>();
     StreamSubscription<NativeDownloadEvent>? sub;
+    // Null until this batch is handed to the downloader.
+    int? batchId;
     var lastProgressUpdate = DateTime.now();
 
     void updateHandleProgress({bool force = false}) {
@@ -1529,6 +1539,7 @@ class AudioCacheService {
     }
 
     void checkBatchDone() {
+      if (completer.isCompleted) return;
       if (completedSongIds.length + failedSongIds.length >= songIds.length) {
         _enforceUnifiedCacheLimit(serverId).ignore();
         if (completedSongIds.isNotEmpty || failedSongIds.isEmpty) {
@@ -1636,10 +1647,33 @@ class AudioCacheService {
             checkBatchDone();
           }
         case NativeQueueCompletedEvent():
+          // The queue emptied before this batch was in it. Ending here too
+          // dropped an album queued as another finished.
+          if (batchId == null || event.lastBatchId < batchId) return;
+          if (completer.isCompleted) return;
           _ref.read(songDownloadProgressProvider.notifier).clear();
-          _enforceUnifiedCacheLimit(serverId).ignore();
-          handle?.complete();
-          if (!completer.isCompleted) completer.complete();
+          // Anything still unaccounted for had its own event lost, so the file
+          // decides.
+          for (final task in nativeTasks) {
+            if (completedSongIds.contains(task.songId) ||
+                failedSongIds.contains(task.songId)) {
+              continue;
+            }
+            final file = File(task.destinationPath);
+            final stored = file.existsSync() && file.lengthSync() > 0;
+            (stored ? completedSongIds : failedSongIds).add(task.songId);
+            dao
+                .updateSongDownload(
+                  serverId,
+                  task.songId,
+                  localPath: stored ? task.destinationPath : null,
+                  state: stored ? DownloadState.complete : DownloadState.error,
+                )
+                .ignore();
+            if (!stored) handle?.itemFailed(1);
+          }
+          updateHandleProgress(force: true);
+          checkBatchDone();
         case NativeCanceledEvent():
           _ref.read(songDownloadProgressProvider.notifier).clear();
           // Canceled from the notification: end the task too, or Downloads
@@ -1671,8 +1705,10 @@ class AudioCacheService {
     });
 
     await NativeDownloader.requestNotificationPermission();
+    batchId = NativeDownloader.newBatchId();
     final started = await NativeDownloader.startDownload(
       tasks: nativeTasks,
+      batchId: batchId,
       concurrency: concurrency,
     );
     if (started) {

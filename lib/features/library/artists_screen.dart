@@ -8,7 +8,6 @@ import 'package:flax/shared/widgets/alphabet_scroller.dart';
 import 'package:flax/shared/widgets/artist_context_menu.dart';
 import 'package:flax/shared/widgets/cover_art_image.dart';
 import 'package:flax/shared/widgets/layout_metrics.dart';
-import 'package:flax/shared/widgets/mobile_downloads_pill.dart';
 import 'package:flax/shared/widgets/offline_mode_toggle.dart';
 import 'package:flax/shared/widgets/window_buttons.dart';
 
@@ -98,11 +97,7 @@ class ArtistsScreen extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (!isDesktopPlatform) ...[
-                    const MobileActiveDownloadsPill(),
-                    const SizedBox(width: 8),
-                    const OfflineModeToggle(),
-                  ],
+                  if (!isDesktopPlatform) ...[const OfflineModeToggle()],
                 ],
               ),
             ),

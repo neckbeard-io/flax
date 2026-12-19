@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flax/core/logging/app_logger.dart';
 
@@ -114,10 +115,14 @@ class NativeTaskCanceledEvent extends NativeDownloadEvent {
 }
 
 class NativeQueueCompletedEvent extends NativeDownloadEvent {
+  /// The newest batch the queue held when it emptied. A batch with a higher
+  /// [NativeDownloader.newBatchId] was queued after that and is still to come.
+  final int lastBatchId;
   final int totalCompleted;
   final int totalBytes;
 
   const NativeQueueCompletedEvent({
+    this.lastBatchId = 0,
     required this.totalCompleted,
     required this.totalBytes,
   });
@@ -134,7 +139,11 @@ class NativeDownloader {
     'com.flax/native_downloader_events',
   );
 
-  static bool get isSupported => Platform.isAndroid;
+  /// Runs the Android path on the test host, against mocked channels.
+  @visibleForTesting
+  static bool? debugIsSupported;
+
+  static bool get isSupported => debugIsSupported ?? Platform.isAndroid;
 
   static Stream<NativeDownloadEvent>? _eventStream;
 
@@ -181,6 +190,7 @@ class NativeDownloader {
               songId: map['songId'] as String? ?? '',
             ),
             'queue_completed' => NativeQueueCompletedEvent(
+              lastBatchId: (map['lastBatchId'] as num?)?.toInt() ?? 0,
               totalCompleted: (map['totalCompleted'] as num?)?.toInt() ?? 0,
               totalBytes: (map['totalBytes'] as num?)?.toInt() ?? 0,
             ),
@@ -198,9 +208,16 @@ class NativeDownloader {
     } catch (_) {}
   }
 
+  static int _lastBatchId = 0;
+
+  /// Numbers a batch for [startDownload]. Take it immediately before starting,
+  /// with nothing awaited between: batches have to be queued in this order.
+  static int newBatchId() => ++_lastBatchId;
+
   /// Starts downloading a batch of tasks via the native Android foreground service.
   static Future<bool> startDownload({
     required List<NativeDownloadTask> tasks,
+    int? batchId,
     int concurrency = 4,
     String? notificationTitle,
   }) async {
@@ -208,6 +225,7 @@ class NativeDownloader {
     try {
       final success = await _methodChannel.invokeMethod<bool>('startDownload', {
         'tasks': tasks.map((t) => t.toJson()).toList(),
+        'batchId': batchId ?? newBatchId(),
         'concurrency': concurrency,
         'notificationTitle': ?notificationTitle,
       });

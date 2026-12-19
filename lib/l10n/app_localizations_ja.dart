@@ -709,4 +709,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get queueShowPlaying => '再生中の曲を表示';
+
+  @override
+  String get viewDownloads => 'ダウンロードを表示';
+
+  @override
+  String activeDownloadCount(int count) {
+    return '$count件のダウンロードを実行中';
+  }
 }

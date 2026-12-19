@@ -207,5 +207,7 @@
   "queuePosition": "{total}曲中{current}曲目",
   "queueTotalTime": "合計 {duration}",
   "queueTimeLeft": "残り {duration}",
-  "queueShowPlaying": "再生中の曲を表示"
+  "queueShowPlaying": "再生中の曲を表示",
+  "viewDownloads": "ダウンロードを表示",
+  "activeDownloadCount": "{count}件のダウンロードを実行中"
 }

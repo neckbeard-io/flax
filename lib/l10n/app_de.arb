@@ -207,5 +207,7 @@
   "queuePosition": "Titel {current} von {total}",
   "queueTotalTime": "{duration} gesamt",
   "queueTimeLeft": "noch {duration}",
-  "queueShowPlaying": "Aktuellen Titel anzeigen"
+  "queueShowPlaying": "Aktuellen Titel anzeigen",
+  "viewDownloads": "Downloads anzeigen",
+  "activeDownloadCount": "{count, plural, =1{1 Download läuft} other{{count} Downloads laufen}}"
 }

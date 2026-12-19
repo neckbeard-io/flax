@@ -12,7 +12,6 @@ import 'package:flax/shared/widgets/app_chrome.dart';
 import 'package:flax/shared/widgets/artist_context_menu.dart';
 import 'package:flax/shared/widgets/caching_snack_bar.dart';
 import 'package:flax/shared/widgets/layout_metrics.dart';
-import 'package:flax/shared/widgets/mobile_downloads_pill.dart';
 import 'package:flax/shared/widgets/song_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,76 +19,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  group('MobileActiveDownloadsPill Widget', () {
-    testWidgets('renders active download progress and navigates on tap', (
-      tester,
-    ) async {
-      debugOverrideIsDesktopPlatform = false;
-      addTearDown(() => debugOverrideIsDesktopPlatform = null);
-
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      final task = Task(
-        id: 'task-dl-1',
-        label: 'Downloading 4 songs',
-        kind: TaskKind.audioDownload,
-        state: TaskState.running,
-        itemsDone: 2,
-        itemsTotal: 4,
-        bytesDone: 10485760,
-        bytesTotal: 20971520,
-        ratePerSecond: 2500000,
-      );
-
-      final container = ProviderContainer(
-        overrides: [
-          activeTasksProvider.overrideWithValue([task]),
-        ],
-      );
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(
-            home: Scaffold(body: Center(child: MobileActiveDownloadsPill())),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('2/4 · 2.5 MB/s'), findsOneWidget);
-      expect(find.byIcon(Icons.downloading), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-
-      final rect = tester.getRect(find.byType(MobileActiveDownloadsPill));
-      expect(rect.right, lessThanOrEqualTo(390));
-    });
-
-    testWidgets('renders nothing when no tasks are active', (tester) async {
-      debugOverrideIsDesktopPlatform = false;
-      addTearDown(() => debugOverrideIsDesktopPlatform = null);
-
-      final container = ProviderContainer(
-        overrides: [activeTasksProvider.overrideWithValue([])],
-      );
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(
-            home: Scaffold(body: Center(child: MobileActiveDownloadsPill())),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.byIcon(Icons.downloading), findsNothing);
-    });
-  });
 
   group('LibraryDao & downloadingSongIdsProvider', () {
     late FlaxDatabase db;

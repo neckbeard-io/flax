@@ -10,7 +10,14 @@ Releases before v0.1.8 predate this file. Their notes are on the
 
 ## Unreleased
 
+### Added
+- A progress bar above the mini player while music downloads; tap it for Downloads.
+
+### Changed
+- Tapping the download notification opens Downloads.
+
 ### Fixed
+- Albums downloaded one after another all finish, instead of one cutting off the next.
 - Downloading albums from an artist's page sometimes saved only one or two tracks.
 
 ## v0.9.0 — 2026-12-07

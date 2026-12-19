@@ -207,5 +207,7 @@
   "queuePosition": "第 {current} 首，共 {total} 首",
   "queueTotalTime": "共 {duration}",
   "queueTimeLeft": "剩余 {duration}",
-  "queueShowPlaying": "显示正在播放的曲目"
+  "queueShowPlaying": "显示正在播放的曲目",
+  "viewDownloads": "查看下载",
+  "activeDownloadCount": "{count} 项下载正在进行"
 }
