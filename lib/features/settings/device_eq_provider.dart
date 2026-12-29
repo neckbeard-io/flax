@@ -5,6 +5,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flax/core/logging/app_logger.dart';
+import 'package:flax/core/logging/playback_trace.dart';
 import 'package:flax/core/providers/library_provider.dart';
 import 'package:flax/features/settings/audio_output_settings.dart';
 import 'package:flax/features/settings/equalizer_screen.dart';
@@ -13,6 +14,7 @@ import 'package:flax/services/audio_devices/audio_device_dao.dart';
 import 'package:flax/services/audio_devices/system_output.dart';
 import 'package:flax/services/autoeq/autoeq_provider.dart';
 import 'package:flax/shared/audio/eq_filter.dart';
+import 'package:flax/shared/audio/output_trace.dart';
 
 /// EQ profiles per audio device. Issue #69.
 ///
@@ -184,6 +186,9 @@ class DeviceEqController {
       _ref.read(deviceEqStateProvider.notifier).state = value;
 
   AudioEndpoint? _pendingEndpoint;
+
+  /// The last output traced: several listeners announce the same one.
+  AudioEndpoint? _tracedEndpoint;
   Timer? _endpointTimer;
   Timer? _saveTimer;
 
@@ -233,6 +238,10 @@ class DeviceEqController {
 
   void _onEndpoint(AudioEndpoint? endpoint) {
     if (endpoint == null) return;
+    if (endpoint != _tracedEndpoint) {
+      _tracedEndpoint = endpoint;
+      PlaybackTrace.record(describeOutputDetected(endpoint));
+    }
     _pendingEndpoint = endpoint;
     _endpointTimer?.cancel();
     _endpointTimer = Timer(_settle, () {
@@ -281,11 +290,7 @@ class DeviceEqController {
         ? profiles.firstWhereOrNull((p) => p.isDeviceDefault) ??
               profiles.firstOrNull
         : null;
-    AppLogger.i(
-      'DeviceEq',
-      'Output is now ${endpoint.name} (${endpoint.type.stored})'
-          '${toApply == null ? '' : ', applying "${toApply.profileName}"'}',
-    );
+    PlaybackTrace.record(describeOutputSwitch(endpoint, toApply?.profileName));
     state = DeviceEqState(
       device: record,
       profiles: profiles,

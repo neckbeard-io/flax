@@ -44,6 +44,7 @@ import 'package:flax/services/scrobble/scrobble_sync_service.dart';
 import 'package:flax/services/transcoding/transcoding_service.dart';
 import 'package:flax/shared/async/coalescing_runner.dart';
 import 'package:flax/shared/audio/eq_filter.dart';
+import 'package:flax/shared/audio/output_trace.dart';
 
 class PlayerState {
   final Song? currentSong;
@@ -201,6 +202,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
   /// The EQ curve, playback settings and output settings last pushed to mpv,
   /// so values re-announced unchanged are not rewritten mid-track.
   String? _lastAppliedEq;
+  final _eqTrace = EqWriteTrace(PlaybackTrace.record);
   String? _lastAppliedPlayback;
   String? _lastAppliedOutput;
 
@@ -1232,6 +1234,17 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
       // left disabled rather than lingering in the chain alongside the one that
       // is — both applying the same curve would double it.
       await _player.setAudioEffects(effects);
+      if (mounted) {
+        _eqTrace.written(
+          describeEqWrite(
+            engine: engine,
+            active: active,
+            gainsDb: gainsDb,
+            outputGainDb: _lastAppliedGainDb ?? 0,
+            playing: state.isPlaying,
+          ),
+        );
+      }
     } catch (e, st) {
       AppLogger.e('PlayerEQ', 'EQ apply FAILED: $e', error: e, stackTrace: st);
     }
@@ -2244,6 +2257,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     _eqSub?.close();
     _autoEqSub?.close();
     _eqEngineSub?.close();
+    _eqTrace.flush();
     _playbackSub?.close();
     _audioOutputSub?.close();
     _downloadsSub?.close();
