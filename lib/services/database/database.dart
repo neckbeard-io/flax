@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'package:flax/services/audio_devices/merge_port_duplicates.dart';
 import 'package:flax/services/database/tables/audio_devices.dart';
 import 'package:flax/services/database/tables/entities.dart';
 import 'package:flax/services/database/tables/orderings.dart';
@@ -41,7 +42,7 @@ class FlaxDatabase extends _$FlaxDatabase {
   FlaxDatabase.open() : super(_openOnDisk());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -85,6 +86,10 @@ class FlaxDatabase extends _$FlaxDatabase {
           'CREATE INDEX IF NOT EXISTS device_eq_profile_device '
           'ON device_eq_profiles (device_id)',
         );
+      }
+      if (from < 7) {
+        // Rows only. One transaction, and nothing to do the second time.
+        await mergePortDuplicates(this);
       }
     },
     beforeOpen: (details) async {

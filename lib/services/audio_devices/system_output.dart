@@ -50,7 +50,8 @@ class FixedSystemOutput implements SystemOutputSource {
 /// `FlaxAudioRoute.kt`).
 ///
 /// Both send `{id, name, type}`. macOS ids are `coreaudio/<UID>`, the name mpv
-/// gives the same device, so choosing it under Audio Output keeps its profiles.
+/// gives the same device, so choosing it under Audio Output keeps its profiles:
+/// both go through [stableAudioDeviceId].
 class NativeSystemOutput implements SystemOutputSource {
   static const _channel = MethodChannel('com.flax/audio_route');
   static const _events = EventChannel('com.flax/audio_route_events');
@@ -179,7 +180,8 @@ class PactlSystemOutput implements SystemOutputSource {
   }
 }
 
-/// One id per physical device whichever of mpv's outputs names it.
+/// One id per physical device whichever of mpv's outputs names it, and
+/// whichever USB port it is in ([stableAudioDeviceId]).
 ///
 /// On Linux mpv lists every sink twice, as `pipewire/<x>` and `pulse/<x>`;
 /// both are the same device, and so is the default sink `pactl` reports.
@@ -187,5 +189,5 @@ String normalizeMpvDeviceId(String name) {
   if (name.startsWith('pipewire/')) {
     return 'pulse/${name.substring('pipewire/'.length)}';
   }
-  return name;
+  return stableAudioDeviceId(name);
 }

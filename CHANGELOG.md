@@ -23,6 +23,7 @@ Releases before v0.1.8 predate this file. Their notes are on the
 - Music you downloaded is never removed to make room for something else.
 - Albums downloaded one after another all finish, instead of one cutting off the next.
 - Downloading albums from an artist's page sometimes saved only one or two tracks.
+- USB DACs on Mac keep their EQ when moved to another port.
 
 ## v0.9.0 — 2026-12-07
 

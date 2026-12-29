@@ -4,9 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:flax/services/audio_devices/audio_device.dart';
-import 'package:flax/services/autoeq/autoeq_profile.dart';
 import 'package:flax/services/database/database.dart';
-import 'package:flax/shared/audio/eq_filter.dart';
 
 /// Reads and writes the seen-devices table and the profiles saved for each.
 /// Issue #69.
@@ -260,43 +258,18 @@ class AudioDeviceDao {
   DeviceEqProfile _profileFromRow(
     DeviceEqProfileRow row, {
     required bool isDefault,
-  }) {
-    final gains = <double>[
-      for (final g in (jsonDecode(row.bandGainsJson) as List<dynamic>))
-        (g as num).toDouble(),
-    ];
-    AutoEqProfile? autoEq;
-    final autoEqJson = row.autoEqProfileJson;
-    if (autoEqJson != null) {
-      try {
-        autoEq = AutoEqProfile.fromJson(
-          jsonDecode(autoEqJson) as Map<String, dynamic>,
-        );
-      } catch (_) {
-        // An unreadable reference is the same as none.
-      }
-    }
-    return DeviceEqProfile(
-      id: row.id,
-      deviceId: row.deviceId,
-      profileName: row.profileName,
-      isDeviceDefault: isDefault,
-      chain: EqChain(
-        engine: EqEngine.values.firstWhere(
-          (e) => e.name == row.engine,
-          orElse: () => EqEngine.defaultEngine,
-        ),
-        presetName: row.presetName,
-        // Padded or cut to the band count, so an older layout cannot index
-        // past the end of the curve.
-        bandGains: [
-          for (var i = 0; i < eqBandCount; i++)
-            i < gains.length ? gains[i] : 0.0,
-        ],
-        autoEqProfile: autoEq,
-        preampGain: row.preampGain,
-        eqEnabled: row.eqEnabled,
-      ),
-    );
-  }
+  }) => DeviceEqProfile(
+    id: row.id,
+    deviceId: row.deviceId,
+    profileName: row.profileName,
+    isDeviceDefault: isDefault,
+    chain: EqChain.fromStored(
+      engine: row.engine,
+      presetName: row.presetName,
+      bandGainsJson: row.bandGainsJson,
+      autoEqProfileJson: row.autoEqProfileJson,
+      preampGain: row.preampGain,
+      eqEnabled: row.eqEnabled,
+    ),
+  );
 }

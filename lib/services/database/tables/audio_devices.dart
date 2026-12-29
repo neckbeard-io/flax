@@ -10,7 +10,8 @@ import 'package:drift/drift.dart';
 @DataClassName('AudioDeviceRow')
 class AudioDevices extends Table {
   /// Stable platform identifier: mpv's device name (`coreaudio/<UID>`,
-  /// `wasapi/{…}`, `pulse/<sink>`) on desktop, type plus address on Android.
+  /// `wasapi/{…}`, `pulse/<sink>`) on desktop, without the USB port
+  /// (`stableAudioDeviceId`); type plus address on Android.
   TextColumn get deviceId => text()();
 
   /// The name the platform last reported. Updated on every sighting, so a
