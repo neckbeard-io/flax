@@ -19,6 +19,7 @@ Releases before v0.1.8 predate this file. Their notes are on the
 - The cache size limit now covers auto-cached streamed music only.
 
 ### Fixed
+- Resuming after your output device changed no longer starts with a loud burst.
 - Music you downloaded is never removed to make room for something else.
 - Albums downloaded one after another all finish, instead of one cutting off the next.
 - Downloading albums from an artist's page sometimes saved only one or two tracks.
