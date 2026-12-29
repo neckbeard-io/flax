@@ -304,6 +304,34 @@ void main() {
     expect(eq().presetName, 'Rock');
   });
 
+  test('a USB DAC keeps its EQ on another port', () async {
+    SharedPreferences.setMockInitialValues(savedEq());
+    container = build(derived: true);
+    AudioEndpoint dacOn(String port) => AudioEndpoint.fromPlatform({
+      'id': 'coreaudio/AppleUSBAudioEngine:Schiit Audio:Schiit Modi 3:$port:1',
+      'name': 'Schiit Modi 3',
+      'type': 'usb_dac',
+    })!;
+
+    systemOutput.add(speakers);
+    await until(() => deviceEq().device?.deviceId == speakers.id);
+    systemOutput.add(dacOn('2111100'));
+    await until(() => deviceEq().device?.deviceName == 'Schiit Modi 3');
+    final dac = deviceEq().device!.deviceId;
+    container.read(eqProvider.notifier).applyPreset('Pop');
+    await until(() => deviceEq().activeProfile!.chain.presetName == 'Pop');
+
+    systemOutput.add(speakers);
+    await until(() => deviceEq().device?.deviceId == speakers.id);
+    expect(eq().presetName, 'Rock');
+
+    systemOutput.add(dacOn('1154140'));
+    await until(() => deviceEq().device?.deviceName == 'Schiit Modi 3');
+    expect(deviceEq().device!.deviceId, dac);
+    expect(deviceEq().deviceCount, 2);
+    expect(eq().presetName, 'Pop');
+  });
+
   test('follows the output while no frames are drawn', () async {
     SharedPreferences.setMockInitialValues(savedEq());
     container = build(derived: true);
@@ -435,6 +463,68 @@ void main() {
         normalizeMpvDeviceId('coreaudio/BuiltInSpeakerDevice'),
         'coreaudio/BuiltInSpeakerDevice',
       );
+    });
+
+    // Both ways a Mac's output gets its id: the system default from the native
+    // side, and a device chosen under Audio Output from mpv's name for it.
+    void expectId(String name, String id) {
+      expect(normalizeMpvDeviceId(name), id);
+      expect(AudioEndpoint.fromPlatform({'id': name})!.id, id);
+      expect(stableAudioDeviceId(id), id, reason: 'stable once made');
+    }
+
+    const usb = 'coreaudio/AppleUSBAudioEngine';
+
+    test('a USB device without a serial number has one id on any port', () {
+      const bifrost = '$usb:Schiit Audio:Schiit Bifrost 2 Unison USB';
+      final padding = ' ' * 33;
+      expectId('$bifrost:154140:1', '$bifrost::1');
+      expectId('$bifrost:1154140:1', '$bifrost::1');
+      expectId('$bifrost$padding:2154140:1', '$bifrost::1');
+      expectId(
+        '$usb:Schiit Audio:Schiit Modi 3:2111100:1',
+        '$usb:Schiit Audio:Schiit Modi 3::1',
+      );
+      // Two-digit bus, and more than one interface.
+      expectId('$usb:Maker:DAC:14b00000:1,2', '$usb:Maker:DAC::1,2');
+      expectId(
+        '$usb:Maker: Inc:DAC: II:100000:1',
+        '$usb:Maker: Inc:DAC: II::1',
+      );
+    });
+
+    test('a serial number keeps devices apart', () {
+      for (final serial in [
+        'SN0042',
+        '1',
+        '12345', // Shorter than any location.
+        '00154140', // macOS writes no leading zeros,
+        '1154A40', // and lowercase hex.
+        '20210304', // A digit after a zero.
+        '12345678', // No padding.
+        '115414000', // Longer than any location.
+        '1000000', // On no port.
+        '',
+      ]) {
+        final id = '$usb:Schiit Audio:Schiit Modi 3:$serial:1';
+        expectId(id, id);
+      }
+    });
+
+    test('every other id is left as it is', () {
+      for (final id in [
+        'auto',
+        'coreaudio/BuiltInSpeakerDevice',
+        'coreaudio/AppleHDAEngineOutput:1B,0,1,1:0#headphones',
+        'coreaudio/AC-80-0A-12-34-56:output',
+        'pulse/alsa_output.usb-Schiit_Modi_3-00.analog-stereo',
+        'wasapi/{0.0.0.00000000}.{154140}',
+        'android/usb_device/154140',
+        '$usb:Unknown Manufacturer:Unknown USB Audio Device:14200000:1',
+        '$usb:Maker:Unknown location:1',
+      ]) {
+        expectId(id, id);
+      }
     });
 
     test('reads the default sink from pactl info', () {

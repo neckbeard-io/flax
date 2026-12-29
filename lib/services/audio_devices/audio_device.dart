@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:collection/collection.dart';
 
 import 'package:flax/services/autoeq/autoeq_profile.dart';
@@ -24,6 +26,45 @@ enum AudioDeviceType {
       values.firstWhereOrNull((t) => t.stored == value) ?? other;
 }
 
+/// A USB output's CoreAudio name: maker and model, then serial number or port,
+/// then interface numbers. Read from the end, since a maker or model may
+/// contain a colon itself.
+final _coreAudioUsb = RegExp(
+  r'^(coreaudio/AppleUSBAudioEngine:.*):([^:]*):(\d+(?:,\d+)*)$',
+);
+
+/// A USB location as macOS writes it: hex without leading zeros, up to two
+/// digits of bus, then the port taken at each hub, padded to six with zeros.
+///
+/// Stricter than a location has to be, because a serial number can be all
+/// digits too. A port is never 0, so no digit may follow a zero, and at least
+/// one zero of padding is required: without it most eight-digit serial numbers
+/// would pass. That leaves out only a device behind five hubs in a row.
+final _usbLocation = RegExp(
+  r'^(?:[1-9a-f][0-9a-f]?)?(?=[0-9a-f]{6}$)[1-9a-f]{1,5}0+$',
+);
+
+/// The id a device's records are kept under, from the name CoreAudio and mpv
+/// give it. Issue #227.
+///
+/// macOS names a USB device by its serial number, or by the port it is in when
+/// it has none, which made one DAC a new device on every port. The port is left
+/// out here. Every other id, and one with a serial number, is returned as is.
+///
+/// Only for flax's own records: mpv opens a device by its full name.
+String stableAudioDeviceId(String id) {
+  final match = _coreAudioUsb.firstMatch(id);
+  if (match == null || !_usbLocation.hasMatch(match[2]!)) return id;
+  // The same DAC is seen with and without its name padded with spaces.
+  final model = match[1]!.replaceAll(RegExp(r'\s+(?=:|$)'), '');
+  // What macOS puts for a device that gives no name. Those have nothing but
+  // the port to tell them apart.
+  if (model.endsWith(':') || model.endsWith(':Unknown USB Audio Device')) {
+    return id;
+  }
+  return '$model::${match[3]}';
+}
+
 /// The output audio is going to right now, as the platform reports it.
 class AudioEndpoint {
   const AudioEndpoint({
@@ -42,6 +83,7 @@ class AudioEndpoint {
     name: 'System Default',
   );
 
+  /// What the device is recorded under; see [stableAudioDeviceId].
   final String id;
   final String name;
   final AudioDeviceType type;
@@ -55,7 +97,7 @@ class AudioEndpoint {
     if (id is! String || id.isEmpty) return null;
     final name = value['name'];
     return AudioEndpoint(
-      id: id,
+      id: stableAudioDeviceId(id),
       name: name is String && name.isNotEmpty ? name : id,
       type: AudioDeviceType.fromStored(value['type'] as String?),
     );
@@ -144,6 +186,46 @@ class EqChain {
     presetName: 'Flat',
     bandGains: List<double>.filled(eqBandCount, 0),
   );
+
+  /// Reads the columns a profile is stored in.
+  factory EqChain.fromStored({
+    required String engine,
+    required String? presetName,
+    required String bandGainsJson,
+    required String? autoEqProfileJson,
+    required double preampGain,
+    required bool eqEnabled,
+  }) {
+    final gains = <double>[
+      for (final g in (jsonDecode(bandGainsJson) as List<dynamic>))
+        (g as num).toDouble(),
+    ];
+    AutoEqProfile? autoEq;
+    if (autoEqProfileJson != null) {
+      try {
+        autoEq = AutoEqProfile.fromJson(
+          jsonDecode(autoEqProfileJson) as Map<String, dynamic>,
+        );
+      } catch (_) {
+        // An unreadable reference is the same as none.
+      }
+    }
+    return EqChain(
+      engine: EqEngine.values.firstWhere(
+        (e) => e.name == engine,
+        orElse: () => EqEngine.defaultEngine,
+      ),
+      presetName: presetName,
+      // Padded or cut to the band count, so an older layout cannot index
+      // past the end of the curve.
+      bandGains: [
+        for (var i = 0; i < eqBandCount; i++) i < gains.length ? gains[i] : 0.0,
+      ],
+      autoEqProfile: autoEq,
+      preampGain: preampGain,
+      eqEnabled: eqEnabled,
+    );
+  }
 
   final EqEngine engine;
   final String? presetName;

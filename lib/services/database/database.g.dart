@@ -6629,7 +6629,8 @@ class $AudioDevicesTable extends AudioDevices
 
 class AudioDeviceRow extends DataClass implements Insertable<AudioDeviceRow> {
   /// Stable platform identifier: mpv's device name (`coreaudio/<UID>`,
-  /// `wasapi/{…}`, `pulse/<sink>`) on desktop, type plus address on Android.
+  /// `wasapi/{…}`, `pulse/<sink>`) on desktop, without the USB port
+  /// (`stableAudioDeviceId`); type plus address on Android.
   final String deviceId;
 
   /// The name the platform last reported. Updated on every sighting, so a
