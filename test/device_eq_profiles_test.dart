@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flax/core/logging/playback_trace.dart';
 import 'package:flax/core/providers/library_provider.dart';
+import 'package:flax/features/settings/audio_output_settings.dart';
 import 'package:flax/features/settings/device_eq_provider.dart';
 import 'package:flax/features/settings/equalizer_screen.dart';
 import 'package:flax/services/audio_devices/audio_device.dart';
@@ -320,6 +322,49 @@ void main() {
     await until(() => deviceEq().device?.deviceId == cans.id);
     expect(deviceEq().activeProfileId, isNot(rock));
     expect(eq().presetName, 'Flat');
+  });
+
+  test('traces each output once, and the profile it switched to', () async {
+    SharedPreferences.setMockInitialValues(savedEq());
+    PlaybackTrace.init(autoEqDir);
+    // Without the times.
+    List<String> trace() => [
+      for (final line in File(
+        p.join(autoEqDir.path, PlaybackTrace.fileName),
+      ).readAsLinesSync())
+        line.substring(line.indexOf(' ') + 1),
+    ];
+    container = build(derived: true);
+
+    systemOutput.add(speakers);
+    await until(() => deviceEq().device?.deviceId == speakers.id);
+    // Announced again, by the platform and by another source.
+    systemOutput.add(speakers);
+    container.invalidate(audioOutputSettingsProvider);
+    await until(() => true);
+    systemOutput.add(cans);
+    await until(() => deviceEq().device?.deviceId == cans.id);
+    await container.read(deviceEqControllerProvider).setAutoSwitch(false);
+    systemOutput.add(speakers);
+    await until(() => deviceEq().device?.deviceId == speakers.id);
+    systemOutput.add(cans);
+    await until(() => deviceEq().device?.deviceId == cans.id);
+
+    const speakersFound =
+        'output detected: MacBook Pro Speakers '
+        '(builtin_speaker, coreaudio/BuiltInSpeakerDevice)';
+    const cansFound =
+        'output detected: WH-1000XM4 (bluetooth, coreaudio/AA-BB-CC)';
+    expect(trace(), [
+      speakersFound,
+      'output is now MacBook Pro Speakers, applying EQ profile "Rock"',
+      cansFound,
+      'output is now WH-1000XM4, applying EQ profile "Flat"',
+      speakersFound,
+      'output is now MacBook Pro Speakers, applying EQ profile "Rock"',
+      cansFound,
+      'output is now WH-1000XM4, no EQ profile applied',
+    ]);
   });
 
   group('AudioDeviceDao', () {
