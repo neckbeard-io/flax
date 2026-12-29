@@ -25,6 +25,7 @@ import 'package:flax/features/player/auto_cache.dart';
 import 'package:flax/features/player/gapless_probe.dart';
 import 'package:flax/features/player/stream_certificate_hook.dart';
 import 'package:flax/features/player/mpv_queue_map.dart';
+import 'package:flax/features/player/paused_eq_refresh.dart';
 import 'package:flax/features/player/pending_start.dart';
 import 'package:flax/features/player/queue_restore_policy.dart';
 import 'package:flax/features/player/transport_intent.dart';
@@ -213,6 +214,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
   /// cannot be played offline are left out of the playlist.
   MpvQueueMap _mpvMap = MpvQueueMap.empty;
   final _audioFocus = AudioFocusPolicy();
+  final _pausedEqRefresh = PausedEqRefresh();
 
   /// The latest play or pause asked for, so a queue opened paused can tell
   /// whether a play arrived while it loaded. See [_openAt].
@@ -791,6 +793,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
       } else {
         _pendingStart.clear();
       }
+      _pausedEqRefresh.bufferDropped();
       await _player.openAll(medias, play: start, index: targetIndex);
       return true;
     });
@@ -893,6 +896,15 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
     if (!await _requestAudioFocus()) return;
     // Focus lost, or a pause, while it was being asked for.
     if (_intent.pauseRequestedSince(intentMark)) return;
+    if (!state.isPlaying && _pausedEqRefresh.isStale) {
+      PlaybackTrace.record('EQ changed while paused; refreshing the buffer');
+      await _pausedEqRefresh.beforePlaying(
+        seekToCurrent: () =>
+            _player.seek(Duration.zero, relative: true, exact: true),
+        seekCompleted: _player.stream.seekCompleted,
+      );
+      if (_intent.pauseRequestedSince(intentMark)) return;
+    }
     await _player.play();
   }
 
@@ -951,6 +963,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
       clearPlaybackError: true,
     );
     if (slot != null) {
+      _pausedEqRefresh.bufferDropped();
       await _player.jump(slot);
       await _startPlayback();
     } else {
@@ -1233,6 +1246,7 @@ class PlayerNotifier extends StateNotifier<PlayerState> {
       // A fresh AudioEffects each time, so the engine that is not selected is
       // left disabled rather than lingering in the chain alongside the one that
       // is — both applying the same curve would double it.
+      _pausedEqRefresh.eqChanging(playing: state.isPlaying);
       await _player.setAudioEffects(effects);
       if (mounted) {
         _eqTrace.written(
